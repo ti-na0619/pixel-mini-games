@@ -57,3 +57,7 @@ python3 build.py
 ```
 
 就會重新產生 `dist/stargrazer.html`。只需要 Python 3，不用其他套件。
+
+## 致謝
+
+這款遊戲的設計需求（prompt）並非原創，是從 Threads 上的分享取得；目前找到最早的出處是 X 使用者 [@meta_pavy](https://x.com/meta_pavy/status/2122241297482408234) 的貼文。遊戲以這份 prompt 為基礎，使用 Claude 製作。
