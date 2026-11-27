@@ -1,0 +1,168 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
+<meta name="theme-color" content="#0c0918">
+<title>STARGRAZER — a midnight roundup on the prairie</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Press+Start+2P&family=Space+Mono:wght@400;700&display=swap" rel="stylesheet">
+<style>
+:root { --ink:#0c0918; --ink2:#120e22; --pane:rgba(12,9,24,.9); --teal:#5fd0a6; --mint:#a4f3d2; --mag:#ff4fc0; --cyan:#4ff3ff;
+  --amb:#ffbf4a; --moon:#f4f1dc; --lav:#97a6cf; --lav2:#6f7fae; --plum:#2c1c47; --deep:#1d1230; }
+html, body { margin:0; height:100%; overflow:hidden; background:var(--ink); color:var(--lav);
+  touch-action:none; user-select:none; -webkit-user-select:none; -webkit-touch-callout:none; -webkit-tap-highlight-color:transparent; }
+canvas { position:absolute; left:0; top:0; image-rendering:crisp-edges; image-rendering:pixelated; }
+#gl { z-index:0; background:var(--ink); }
+#ui { z-index:1; pointer-events:none; }
+body.playing, body.playing canvas { cursor:none; }
+.hidden { display:none !important; }
+.mono, #ltxt, .keys, #hint, .err { font-family:'Space Mono', ui-monospace, Menlo, Consolas, monospace; }
+
+/* ---- title card ---- */
+#title { position:absolute; inset:0; z-index:5; display:flex; align-items:flex-start; justify-content:center; padding-top:max(6vh, 40px); box-sizing:border-box;
+  transition:opacity .7s steps(6), visibility 0s linear .7s; cursor:pointer; }
+#title.gone { opacity:0; visibility:hidden; pointer-events:none; }
+.card { position:relative; text-align:center; padding:18px 34px 20px; background:var(--pane);
+  box-shadow: 0 0 0 4px var(--plum), 0 0 0 6px var(--teal), 0 0 0 10px var(--ink), 10px 10px 0 10px rgba(0,0,0,.4);
+  max-width:min(580px, 88vw); }
+.card::before, .card::after { content:''; position:absolute; top:10px; width:6px; height:6px; background:var(--mag); box-shadow:0 12px 0 var(--cyan), 0 24px 0 var(--amb); }
+.card::before { left:10px; } .card::after { right:10px; }
+#logo { display:block; margin:0 auto 6px; width:192px; height:104px; image-rendering:pixelated; position:static; }
+.tag { font-family:'Press Start 2P', monospace; font-size:8px; letter-spacing:.3em; color:var(--teal); margin:0 0 12px; opacity:.85; }
+h1 { font-family:'Press Start 2P', monospace; font-weight:400; margin:0 0 14px; font-size:clamp(24px, 6.6vw, 50px); letter-spacing:.05em;
+  color:var(--mint); text-shadow: 3px 3px 0 var(--mag), 6px 6px 0 var(--plum); line-height:1.15; }
+.sub { font-family:'Press Start 2P', monospace; font-size:clamp(8px, 1.9vw, 11px); color:var(--moon); margin:0 0 20px; letter-spacing:.14em; line-height:1.9; }
+.sub span { color:var(--cyan); }
+#load { margin:0 auto 18px; width:min(360px, 70vw); }
+.bar { height:12px; background:var(--ink); box-shadow:0 0 0 2px var(--lav2), 0 0 0 4px var(--ink); margin:6px 0 10px; }
+.bar i { display:block; height:100%; width:0; background:repeating-linear-gradient(90deg, var(--teal) 0 6px, var(--mint) 6px 12px); }
+#ltxt { font-size:11px; letter-spacing:.14em; color:var(--lav); }
+.err { font-size:12px; color:#ff8aa0; text-align:left; line-height:1.5; max-height:40vh; overflow:auto; white-space:pre-wrap; }
+#go { font-family:'Press Start 2P', monospace; font-size:clamp(11px, 2.4vw, 14px); color:var(--cyan); margin:4px 0 18px; animation:blink 1.1s steps(2) infinite; }
+@keyframes blink { 50% { opacity:.25; } }
+.keys { display:grid; grid-template-columns:auto auto; gap:4px 16px; justify-content:center; text-align:left; font-size:12px; color:var(--lav); }
+.keys b { color:var(--mint); font-weight:700; }
+body.touch .keys .m { display:none; } .keys .t { display:none; } body.touch .keys .t { display:block; }
+
+/* ---- hint bar: keys, abduction tally, beam energy ---- */
+#hint { position:absolute; z-index:4; left:50%; top:max(8px, env(safe-area-inset-top)); transform:translateX(-50%);
+  display:flex; align-items:center; gap:14px; padding:5px 12px; white-space:nowrap; font-size:11px; letter-spacing:.03em;
+  color:rgba(151,166,207,.78); background:rgba(12,9,24,.6); box-shadow:0 0 0 2px rgba(44,28,71,.6);
+  transition:color .2s, background .2s, box-shadow .2s; pointer-events:none; }
+#hint b { color:rgba(164,243,210,.9); font-weight:700; }
+#hint-keys { display:flex; gap:12px; }
+#hint i { font-style:normal; color:rgba(255,79,192,.9); }
+#hint.flash { background:rgba(31,122,104,.55); color:var(--moon); box-shadow:0 0 0 2px var(--teal); }
+.tally { padding-left:12px; border-left:2px solid rgba(95,208,166,.35); }
+.tally b { font-family:'Press Start 2P', monospace; font-size:10px; color:var(--cyan) !important; margin-left:4px; }
+.nrg { display:flex; align-items:center; gap:6px; padding-left:12px; border-left:2px solid rgba(95,208,166,.35); }
+.bar2 { width:58px; height:7px; background:rgba(12,9,24,.7); box-shadow:0 0 0 1px rgba(151,166,207,.6); display:block; }
+.bar2 i { display:block; height:100%; width:100%; background:repeating-linear-gradient(90deg, rgba(95,208,166,.95) 0 4px, rgba(95,208,166,.55) 4px 6px); }
+.nrg em { font-style:normal; min-width:72px; color:rgba(164,243,210,.8); }
+.nrg.act em { color:var(--cyan); } .nrg.act .bar2 i { background:repeating-linear-gradient(90deg, var(--cyan) 0 4px, var(--mint) 4px 6px); }
+.nrg.low em { color:#ff6a8a; } .nrg.low .bar2 i { background:#ff4a6a; }
+@media (max-height: 540px) { #title { padding-top:10px; } .card { padding:10px 22px 12px; } #logo { width:120px; height:65px; } .tag { margin-bottom:6px; } h1 { margin-bottom:8px; } .sub { margin-bottom:10px; } #go { margin:2px 0 8px; } .keys { font-size:11px; gap:1px 14px; } }
+@media (max-width: 1010px) { #hint { font-size:10px; gap:9px; padding:5px 8px; } #hint-keys { gap:7px; } #hint .vw { display:none; } }
+@media (max-width: 860px) { #hint-keys span:nth-child(3) { display:none; } }
+@media (max-width: 760px) { #hint-keys { display:none; } .tally, .nrg { border:0; padding-left:0; } }
+
+/* ---- sound toggle ---- */
+#snd { position:absolute; z-index:6; right:max(10px, env(safe-area-inset-right)); top:max(8px, env(safe-area-inset-top));
+  font-family:'Press Start 2P', monospace; font-size:9px; letter-spacing:.08em; padding:8px 10px; border:0; cursor:pointer;
+  color:rgba(151,166,207,.85); background:rgba(12,9,24,.55); box-shadow:0 0 0 2px rgba(44,28,71,.8); }
+#snd.on { color:var(--ink); background:var(--teal); box-shadow:0 0 0 2px var(--mag); }
+#snd:hover { color:var(--mint); } #snd.on:hover { color:var(--ink); }
+@media (max-width: 760px) { #hint { left:10px; transform:none; } }
+
+/* ---- first-flight training card ---- */
+#tut { position:absolute; z-index:5; left:max(12px, env(safe-area-inset-left)); top:calc(max(8px, env(safe-area-inset-top)) + 40px);
+  width:min(320px, calc(100vw - 30px)); box-sizing:border-box; padding:10px 12px 10px; pointer-events:none;
+  background:rgba(12,9,24,.88); box-shadow:0 0 0 2px var(--plum), 0 0 0 4px var(--teal), 0 0 0 6px var(--ink);
+  font-family:'Space Mono', ui-monospace, Menlo, Consolas, monospace; color:var(--lav); }
+#tut.pop { animation:tutpop .32s steps(4) both; }
+@keyframes tutpop { from { transform:translateY(-10px); opacity:0; } to { transform:none; opacity:1; } }
+.tut-head { display:flex; justify-content:space-between; align-items:center; gap:10px; margin-bottom:9px;
+  font-family:'Press Start 2P', monospace; font-size:8px; letter-spacing:.06em; color:var(--teal); }
+#tut-skip { pointer-events:auto; cursor:pointer; font-family:'Press Start 2P', monospace; font-size:8px; letter-spacing:.06em;
+  color:var(--lav); background:transparent; border:0; padding:4px 6px; box-shadow:0 0 0 2px rgba(151,166,207,.45); }
+#tut-skip:hover { color:var(--mint); box-shadow:0 0 0 2px var(--teal); }
+#tut-title { font-family:'Press Start 2P', monospace; font-size:16px; line-height:1.3; color:var(--mint); text-shadow:2px 2px 0 var(--mag); margin-bottom:9px; }
+#tut-text { font-size:12px; line-height:1.45; color:var(--moon); }
+.tut-bar { height:8px; margin:10px 2px 7px; background:var(--ink); box-shadow:0 0 0 2px var(--lav2); }
+.tut-bar i { display:block; height:100%; width:0; background:repeating-linear-gradient(90deg, var(--teal) 0 5px, var(--mint) 5px 10px); transition:width .2s steps(3); }
+#tut-sub { font-size:11px; line-height:1.4; color:var(--amb); min-height:15px; }
+#tut-checks { display:flex; flex-wrap:wrap; gap:4px 14px; font-size:11px; margin-top:5px; }
+#tut-checks:empty { display:none; }
+.ck i { display:inline-block; width:7px; height:7px; margin:0 7px 1px 1px; vertical-align:middle; box-shadow:0 0 0 2px var(--lav2); }
+.ck.on { color:var(--mint); } .ck.on i { background:var(--mint); box-shadow:0 0 0 2px var(--teal); }
+#tut.ok { box-shadow:0 0 0 2px var(--plum), 0 0 0 4px var(--mag), 0 0 0 6px var(--ink); }
+#tut.ok #tut-title { color:var(--cyan); }
+#tut.end { box-shadow:0 0 0 2px var(--plum), 0 0 0 4px var(--amb), 0 0 0 6px var(--ink); }
+#tut.end #tut-skip { display:none; }
+@media (max-height: 460px) { #tut { top:calc(max(6px, env(safe-area-inset-top)) + 34px); padding:7px 10px; } #tut-title { margin-bottom:5px; } .tut-bar { margin:7px 2px 5px; } }
+
+/* ---- touch controls ---- */
+#touch { position:absolute; z-index:4; right:max(12px, env(safe-area-inset-right)); bottom:max(14px, env(safe-area-inset-bottom));
+  display:grid; grid-template-columns:repeat(2, 66px); grid-template-rows:repeat(2, 66px); gap:10px; }
+#touch button { font-family:'Press Start 2P', monospace; font-size:9px; color:var(--lav); border:0; padding:0;
+  background:rgba(12,9,24,.5); box-shadow:0 0 0 2px rgba(151,166,207,.5), inset 0 -4px 0 rgba(0,0,0,.4); touch-action:none; }
+#touch button.on { background:rgba(164,243,210,.9); color:var(--ink) !important; box-shadow:0 0 0 2px var(--mag); }
+#touch button[data-k=beam] { color:var(--cyan); }
+#touch button[data-k=boost] { color:var(--amb); }
+#touch button[data-k=dash] { color:var(--mag); }
+</style>
+</head>
+<body>
+<canvas id="gl"></canvas>
+<canvas id="ui"></canvas>
+
+<div id="title">
+  <div class="card">
+    <canvas id="logo" width="48" height="26"></canvas>
+    <div class="tag">FIELD TEST 07 · NIGHT SHIFT</div>
+    <h1>STARGRAZER</h1>
+    <p class="sub">A MIDNIGHT ROUNDUP<br>ON THE <span>PRAIRIE</span></p>
+    <div id="load"><div class="bar"><i id="fill"></i></div><span id="ltxt">GENERATING PRAIRIE 0%</span></div>
+    <div id="go" class="hidden">CLICK TO BEGIN</div>
+    <div class="keys">
+      <span class="m"><b>MOUSE</b></span><span class="m">fly · tilt · climb</span>
+      <span class="m"><b>CLICK</b></span><span class="m">spin dash</span>
+      <span class="m"><b>HOLD</b></span><span class="m">anti-grav overdrive</span>
+      <span class="m"><b>RIGHT-CLICK / F · E</b></span><span class="m">tractor beam (hold)</span>
+      <span class="m"><b>SPACE</b></span><span class="m">top · chase · dome</span>
+      <span class="t"><b>DRAG</b></span><span class="t">fly · tilt · climb</span>
+      <span class="t"><b>BEAM · BOOST</b></span><span class="t">tractor beam · overdrive</span>
+      <span class="t"><b>DASH · VIEW</b></span><span class="t">spin dash · camera</span>
+    </div>
+  </div>
+</div>
+
+<div id="hint" class="hidden">
+  <span id="hint-keys"><span><b>MOUSE</b> fly</span><span><b>CLICK</b> spin</span><span><b>HOLD</b> overdrive</span><span><b>R-CLICK/F</b> beam</span><span class="vw"><b>SPACE</b> <i id="vname">CHASE</i></span></span>
+  <span class="tally">COWS ABDUCTED<b id="cows">000</b></span>
+  <span id="nrg" class="nrg">BEAM<span class="bar2"><i id="nrgfill"></i></span><em id="nrgtxt">READY</em></span>
+</div>
+<button id="snd" title="Toggle sound (M)">SOUND OFF</button>
+<div id="tut" class="hidden">
+  <div class="tut-head"><span id="tut-step">TRAINING 1/5</span><button id="tut-skip" title="Skip the training (Esc)">SKIP</button></div>
+  <div id="tut-title">STEER</div>
+  <div id="tut-text"></div>
+  <div class="tut-bar"><i id="tut-fill"></i></div>
+  <div id="tut-sub"></div>
+  <div id="tut-checks"></div>
+</div>
+<div id="touch" class="hidden">
+  <button data-k="view">VIEW</button><button data-k="dash">DASH</button>
+  <button data-k="beam">BEAM</button><button data-k="boost">BOOST</button>
+</div>
+
+<script id="gen-src" type="text/plain">
+/*__GEN__*/
+</script>
+<script>
+/*__MAIN__*/
+</script>
+</body>
+</html>

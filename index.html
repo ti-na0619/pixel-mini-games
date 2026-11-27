@@ -1,0 +1,43 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="theme-color" content="#0c0918">
+<title>Pixel Mini Games</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Press+Start+2P&family=Space+Mono:wght@400;700&display=swap" rel="stylesheet">
+<style>
+:root { --ink:#0c0918; --plum:#2c1c47; --teal:#5fd0a6; --mint:#a4f3d2; --mag:#ff4fc0; --amb:#ffbf4a; --moon:#f4f1dc; --lav:#97a6cf; }
+* { box-sizing:border-box; }
+html, body { margin:0; background:var(--ink); color:var(--lav); font-family:'Space Mono', ui-monospace, Menlo, Consolas, monospace; }
+body { min-height:100vh; padding:48px 20px 40px; display:flex; flex-direction:column; align-items:center; gap:34px; }
+h1 { font-family:'Press Start 2P', monospace; font-weight:400; font-size:clamp(20px, 4.6vw, 32px); margin:0; color:var(--mint);
+  text-shadow:3px 3px 0 var(--mag), 6px 6px 0 var(--plum); text-align:center; line-height:1.3; }
+p.lead { margin:-14px 0 0; max-width:640px; text-align:center; font-size:14px; line-height:1.6; }
+.games { display:grid; grid-template-columns:repeat(auto-fit, minmax(300px, 540px)); justify-content:center; gap:30px; width:100%; max-width:1100px; }
+a.game { display:block; text-decoration:none; color:inherit; background:#120e22;
+  box-shadow:0 0 0 4px var(--plum), 0 0 0 6px var(--teal), 0 0 0 10px var(--ink); transition:transform .15s steps(3); }
+a.game:hover, a.game:focus-visible { transform:translateY(-4px); box-shadow:0 0 0 4px var(--plum), 0 0 0 6px var(--mag), 0 0 0 10px var(--ink); outline:none; }
+a.game img { display:block; width:100%; aspect-ratio:16 / 9; object-fit:cover; object-position:left top; image-rendering:pixelated; border-bottom:4px solid var(--plum); }
+.info { padding:16px 18px 18px; }
+.info h2 { font-family:'Press Start 2P', monospace; font-weight:400; font-size:16px; margin:0 0 10px; color:var(--moon); }
+.info p { margin:0 0 14px; font-size:13px; line-height:1.55; }
+.play { font-family:'Press Start 2P', monospace; font-size:11px; color:var(--ink); background:var(--teal); padding:8px 12px; display:inline-block; }
+a.game:hover .play { background:var(--amb); }
+footer { font-size:12px; opacity:.7; text-align:center; }
+</style>
+</head>
+<body>
+<h1>PIXEL MINI GAMES</h1>
+<p class="lead">Retro flight toys that run in the browser. Each one is a single HTML file: WebGL2 raymarched terrain, hand-drawn pixel instruments, synthesized sound.</p>
+<div class="games">
+  <a class="game" href="stargrazer/dist/stargrazer.html">
+    <img src="screenshots/stargrazer_card.png" alt="A flying saucer under a full moon over the prairie">
+    <div class="info"><h2>STARGRAZER</h2><p>A midnight roundup on the prairie. Fly a saucer under the full moon and beam the cows aboard.</p><span class="play">PLAY &#9656;</span></div>
+  </a>
+</div>
+<footer>Mouse, keyboard or touch &middot; sound is off until you turn it on</footer>
+</body>
+</html>

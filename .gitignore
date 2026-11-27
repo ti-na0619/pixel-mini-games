@@ -1,0 +1,4 @@
+# build intermediates (only used for syntax checks)
+**/dist/_*.js
+__pycache__/
+.DS_Store
