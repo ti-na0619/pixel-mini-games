@@ -305,7 +305,6 @@ const UI = {
     else if (id === 'mute') { if (!Sfx.ctx) Sfx.init(); Sfx.setMuted(!Sfx.muted); if (!Sfx.muted) Sfx.click(); }
     else if (id === 'recenter') G.recenter();
     else if (id === 'view') { G.toggleView(); if (!Sfx.ctx) Sfx.init(); Sfx.click(); }
-    else if (id === 'ctrl') { G.toggleCtrl(); if (!Sfx.ctx) Sfx.init(); Sfx.click(); }
     else if (id === 'zoomout') G.zoomOut();
   },
 
@@ -362,30 +361,23 @@ const UI = {
     this.text('GOLDFISH', W / 2, ly + 9 + bob, 'T2', K.ORANGE, 'c', K.INK);
     this.text('SCOOPING', W / 2, ly + 29, 'T2', K.CREAM, 'c', K.INK);
     this.text('~ SUMMER NIGHT FAIR ~', W / 2, ly + 50, 'D', K.AMBER, 'c');
-    // how-to lines for the chosen view + control style, then the two style toggles; laid out to fit any height
-    const slide = G.ctrl === 'slide', lines = [];
-    if (G.view === 'ar') lines.push('TAP THE POOL = ZOOM IN');
-    lines.push(slide ? 'SLIDE PHONE = MOVE POI' : 'TILT PHONE = MOVE POI');
-    if (slide) lines.push('PUSH DOWN = DIP');
-    lines.push('LIFT UP FAST = SCOOP');
-    if (lines.length < 3) lines.push('SLOW IN, SMOOTH OUT!');
+    // how-to lines for the chosen view, then the view toggle; laid out to fit any screen height
+    const lines = G.view === 'ar' ? ['TAP THE POOL = ZOOM IN', 'TILT PHONE = MOVE POI', 'PUSH DOWN = DIP', 'LIFT UP FAST = SCOOP'] : ['TILT PHONE = MOVE POI', 'PUSH DOWN = DIP', 'LIFT UP FAST = SCOOP'];
     const ch = this.capH('D'), lh = ch + 4, tgh = ch + 7, bw = 72, bh = 19;
     const wrapped = lines.flatMap((l) => this.wrap(l, 'D', W - 12));
     const warnB = Env.touch && (Env.embedded || Env.policyBlocked || !Env.secure);
     const warnL = warnB ? this.wrap(Env.embedded ? 'PREVIEW BLOCKS THE GYRO: OPEN VIA HTTPS' : 'GYRO NEEDS AN HTTPS PAGE', 'D', W - 8) : [];
     const bestY = warnB ? H - 8 - (warnL.length + 1) * lh : H - 28;
-    const need = bh + 8 + wrapped.length * lh + 4 + 5 + tgh + 4 + tgh;
-    const by = Math.max(ly + 60 + cd, Math.round(Math.min(H * 0.60, bestY - 6 - need)));
+    const need = bh + 8 + wrapped.length * lh + 4 + 5 + tgh;
+    const by = Math.max(ly + 60 + cd, Math.round(Math.min(H * 0.60, bestY - 8 - need)));
     this.button('start', W / 2 - bw / 2, by, bw, bh, 'START', 'T1', K.ORANGE, K.CREAM);
     if (Math.floor(t * 2) % 2 === 0) { this.text('▶', W / 2 - bw / 2 - 9, by + 6, 'T1', K.YELLOW, 'l'); }
     let y = by + bh + 8;
     this.ditherFill(4, y - 3, W - 8, wrapped.length * lh + 4, K.INK, 12);
     for (const s of wrapped) { this.text(s, W / 2, y, 'D', K.LGREY, 'c'); y += lh; }
-    // camera style (AR close-up / classic overhead) and motion style (slide the phone / tilt it)
+    // camera style: AR close-up (default) or the classic fixed overhead view
     const vl = G.view === 'ar' ? 'VIEW: AR CLOSE-UP' : 'VIEW: CLASSIC', vw = Math.min(W - 16, this.tw(vl, 'D') + 12);
     this.button('view', W / 2 - vw / 2, y + 5, vw, tgh, vl, 'D', G.view === 'ar' ? K.BLUE : K.PLUM, K.CREAM);
-    const ml = slide ? 'MOVE: SLIDE PHONE' : 'MOVE: TILT PHONE', mw = Math.min(W - 16, this.tw(ml, 'D') + 12);
-    this.button('ctrl', W / 2 - mw / 2, y + 5 + tgh + 4, mw, tgh, ml, 'D', slide ? K.BLUE : K.PLUM, K.CREAM);
     if (warnB) {
       warnL.forEach((l, i) => this.text(l, W / 2, H - 4 - (warnL.length - i) * lh, 'D', Math.floor(t * 2) % 2 ? K.AMBER : K.YELLOW, 'c'));
       this.text('BEST ' + String(G.best).padStart(6, '0'), W / 2, bestY, 'D', K.YELLOW, 'c');
@@ -403,14 +395,18 @@ const UI = {
     this.ctx.drawImage(this.sprites.phone, Math.round(W / 2 - 5 + wob), py);
     let y = py + 30;
     if (c.phase === 'count') {
-      const slide = G.ctrl === 'slide';
-      this.text(slide ? 'HOLD STILL' : 'HOLD STEADY', W / 2, py - 22, 'T1', K.YELLOW, 'c');
+      if (c.quick) {   // replay: a short re-level instead of the 3-2-1
+        this.text('READY?', W / 2, py - 22, 'T1', K.YELLOW, 'c');
+        for (const s of this.wrap('HOLD THE PHONE LEVEL', 'D', W - 10)) { this.text(s, W / 2, y, 'D', K.LGREY, 'c'); y += ch + 4; }
+        return;
+      }
+      this.text('HOLD STEADY', W / 2, py - 22, 'T1', K.YELLOW, 'c');
       this.text('←', W / 2 - 18, py + 6, 'D', K.MAUVE, 'c'); this.text('→', W / 2 + 18, py + 6, 'D', K.MAUVE, 'c');
       const n = 3 - Math.min(3, Math.floor(G.calibT / 0.5));
       this.text(n > 0 ? String(n) : 'GO!', W / 2, y, 'T2', n > 0 ? K.CREAM : K.LGREEN, 'c'); y += 26;
-      for (const s of this.wrap(slide ? 'HOLD THE PHONE LIKE THE NET HANDLE' : 'THIS ANGLE BECOMES THE WATER LEVEL', 'D', W - 10)) { this.text(s, W / 2, y, 'D', K.LGREY, 'c'); y += ch + 4; }
+      for (const s of this.wrap('THIS ANGLE BECOMES THE WATER LEVEL', 'D', W - 10)) { this.text(s, W / 2, y, 'D', K.LGREY, 'c'); y += ch + 4; }
       y += 6;
-      for (const s of this.wrap(slide ? 'THEN SLIDE THE PHONE TO MOVE THE NET' : 'THEN TILT TO MOVE THE NET', 'D', W - 10)) { this.text(s, W / 2, y, 'D', K.MAUVE, 'c'); y += ch + 4; }
+      for (const s of this.wrap('THEN TILT TO MOVE THE NET', 'D', W - 10)) { this.text(s, W / 2, y, 'D', K.MAUVE, 'c'); y += ch + 4; }
       return;
     }
     // waiting for data / for the iOS popup
@@ -498,14 +494,11 @@ const UI = {
       const ok = i < left;
       g.drawImage(this.miniPoi(ok, (G.netsUsed + i) % 2 ? 'pink' : 'green'), rx + 15 + i * 7, by + 10 + ch + 2);
     }
-    // RE-CENTER (re-zero the tilt) button: TILT style only, SLIDE has no reference angle. The little square shows
-    // what the motion sensor reads (tilt, or the hand's slide), so the player can see their move was understood.
+    // RE-CENTER (re-zero the tilt) button
     const rw = Math.max(this.tw('RE-CENTER', 'D') + 8, 40), rbx = W - rw - 2, rby = by + 22 + ch;
-    const slideCtl = G.mode === 'motion' && G.ctrl === 'slide';
-    if (!slideCtl) this.button('recenter', rbx, rby, rw, ch + 6, 'RE-CENTER', 'D', G.mode === 'motion' ? K.BLUE : K.DUSK, K.CREAM);
+    this.button('recenter', rbx, rby, rw, ch + 6, 'RE-CENTER', 'D', G.mode === 'motion' ? K.BLUE : K.DUSK, K.CREAM);
     if (G.mode === 'motion') {
-      const sv = slideCtl ? Sensors.slideVel() : null;
-      const s = ch + 6, lx = slideCtl ? W - s - 2 : rbx - s - 3, t = slideCtl ? { x: clamp(sv.x / 0.3, -1, 1), z: clamp(sv.z / 0.3, -1, 1), mag: sv.mag * 3 } : Sensors.tilt();
+      const s = ch + 6, lx = rbx - s - 3, t = Sensors.tilt();
       this.rect(lx, rby, s, s, K.INK); this.frame(lx, rby, s, s, K.CYAN);
       const c = Math.floor(s / 2), r = c - 2;
       this.rect(lx + c, rby + 2, 1, s - 4, K.DBLUE); this.rect(lx + 2, rby + c, s - 4, 1, K.DBLUE);
@@ -525,6 +518,9 @@ const UI = {
         for (const [dx, dy, w, h] of [[-6, 0, 4, 1], [3, 0, 4, 1], [0, -6, 1, 4], [0, 3, 1, 4]]) { this.rect(x + dx, y + dy + 1, w, h, K.INK); this.rect(x + dx, y + dy, w, h, c); }
       }
     }
+    // ---- hold-still-to-dip ring around the net, and which fish are catchable / spooked ----
+    this.drawDipRing();
+    this.drawFishMarks();
     // ---- floaters ----
     for (const f of G.floaters) {
       if (f.t < 0) continue;
@@ -559,24 +555,58 @@ const UI = {
     }
     if (tappable) this.buttons.push({ id: 'zoomout', x: x0, y: y0, w: mw, h: mh });
   },
+  // fish seen through water look shallower than they are: ~3/4 of the depth is a fair guess for the marks
+  fishScreen(f) { return G.project(f.x, f.y * 0.75, f.z); },
+  drawFishMarks() {
+    const P = G.poi;
+    if (!P || G.state !== 'play' || !['hover', 'dipping', 'under', 'lift'].includes(P.state)) return;
+    // sparkles: these come up if you lift now
+    G.catchList.slice(0, 6).forEach((f, i) => {
+      const s = this.fishScreen(f), x = Math.round(s[0]), y = Math.round(s[1]), arm = (Math.floor(this.blink * 8) + i) % 2 ? 3 : 2;
+      this.rect(x - arm - 1, y - 1, arm * 2 + 3, 3, K.INK); this.rect(x - 1, y - arm - 1, 3, arm * 2 + 3, K.INK);
+      this.rect(x - arm, y, arm * 2 + 1, 1, K.WHITE); this.rect(x, y - arm, 1, arm * 2 + 1, K.WHITE); this.rect(x, y, 1, 1, K.YELLOW);
+    });
+    if (G.catchList.length >= 2) {   // a double (or better) is on: worth a bonus
+      const c = G.project(P.x, Math.max(P.y, 0), P.z), e = G.project(P.x + POI_R, Math.max(P.y, 0), P.z);
+      this.text('x' + G.catchList.length, Math.round(c[0] + Math.abs(e[0] - c[0]) * 0.75), Math.round(c[1] - Math.abs(e[0] - c[0]) * 0.9), 'T1', K.CYAN, 'l');
+    }
+    // "!": spooked fish near the net - they are the ones that dart off (and can slip out of a lift)
+    let k = 0;
+    for (const f of G.fish) {
+      if (k >= 6) break;
+      if (f.state !== 'swim' || f.fear < 0.6 || Math.hypot(f.x - P.x, f.z - P.z) > 0.32) continue;
+      k++;
+      if (Math.floor(this.blink * 5 + f.seed * 3) % 3 === 0) continue;   // blink
+      const s = this.fishScreen(f), x = Math.round(s[0]), y = Math.round(s[1]) - 14;
+      this.rect(x - 2, y - 1, 5, 12, K.INK); this.rect(x - 1, y, 3, 6, K.RED); this.rect(x - 1, y + 7, 3, 3, K.RED); this.rect(x - 1, y, 1, 2, K.LPINK);
+    }
+  },
+  drawDipRing() {
+    const P = G.poi;
+    if (!P || G.state !== 'play' || G.mode !== 'motion' || P.state !== 'hover' || !P.armed || TUNE.holdDip <= 0 || P.steady < 0.15) return;
+    const f = clamp((P.steady - 0.15) / Math.max(0.05, TUNE.holdDip - 0.15), 0, 1);
+    const c = G.project(P.x, P.y, P.z), e = G.project(P.x + POI_R * 1.32, P.y, P.z), e2 = G.project(P.x, P.y, P.z - POI_R * 1.32);
+    const rx = Math.max(10, Math.abs(e[0] - c[0])), ry = Math.max(8, Math.abs(e2[1] - c[1]));
+    const n = Math.max(40, Math.round((rx + ry) * 3.4)), col = f > 0.85 && Math.floor(this.blink * 12) % 2 ? K.WHITE : K.YELLOW;
+    const pt = (i) => { const a = -Math.PI / 2 + i / n * TAU; return [Math.round(c[0] + Math.cos(a) * rx), Math.round(c[1] + Math.sin(a) * ry)]; };
+    for (let i = 0; i < n; i++) { if (i / n > f && i % 4) continue; const [x, y] = pt(i); this.rect(x - 1, y - 1, 4, 4, K.INK); }   // dark rim first
+    for (let i = 0; i < n; i++) { const [x, y] = pt(i); if (i / n <= f) this.rect(x, y, 2, 2, col); else if (i % 4 === 0) this.rect(x, y, 2, 2, K.PLUM); }
+    const [tx, ty] = pt(0);   // a little "down" arrow at 12 o'clock: this ring ends in a dip
+    this.rect(tx - 3, ty - 9, 8, 7, K.INK); this.rect(tx - 2, ty - 8, 6, 2, col); this.rect(tx - 1, ty - 6, 4, 2, col); this.rect(tx, ty - 4, 2, 1, col);
+  },
   hintText() {
     const P = G.poi;
     if (G.state !== 'play' || !P) return '';
-    const tch = Env.touch || Pointer.type === 'touch';
-    if (P.state === 'aim' || P.state === 'zoomOut') return tch ? 'TAP WHERE YOU WANT TO SCOOP' : 'CLICK WHERE YOU WANT TO SCOOP';
-    if (G.mode === 'motion' && G.ctrl === 'slide') {
-      if (P.state === 'under') return P.under < 0.6 ? 'WAIT FOR FISH ABOVE • LIFT UP TO SCOOP' : 'LIFT UP FAST TO SCOOP!';
-      if (P.state === 'hover' && P.steady > 2.2) return 'PUSH THE PHONE DOWN TO DIP!';   // parked a while without dipping
-      return 'SLIDE PHONE TO MOVE • PUSH DOWN TO DIP';
-    }
+    const touch = Env.touch || Pointer.type === 'touch', ready = P.state === 'under' && G.catchList.length > 0;
+    if (P.state === 'aim' || P.state === 'zoomOut') return touch ? 'TAP WHERE YOU WANT TO SCOOP' : 'CLICK WHERE YOU WANT TO SCOOP';
     if (G.mode === 'motion') {
-      if (P.state === 'under') return P.under < 0.6 ? 'WAIT FOR FISH ABOVE • LIFT UP TO SCOOP' : 'LIFT UP FAST TO SCOOP!';
-      if (P.state === 'hover' && P.armed && P.steady > 0.3) return 'HOLD STEADY TO DIP IN...';
-      if (P.state === 'hover' && !P.armed) return 'TILT TO MOVE • PRESS DOWN TO DIP';
-      return 'TILT TO MOVE • LIFT UP TO SCOOP';
+      if (ready) return 'LIFT UP NOW!';
+      if (P.state === 'under') return 'WAIT FOR A FISH OVER THE NET • THEN LIFT UP';
+      if (P.state === 'hover' && P.armed && TUNE.holdDip > 0 && P.steady > 0.3) return 'KEEP STILL TO DIP... • OR PUSH DOWN';
+      return 'TILT TO MOVE • PUSH DOWN TO DIP';
     }
-    const touch = tch;
-    if (P.state === 'under' || P.state === 'dipping') return touch ? 'LET GO TO SCOOP!' : 'RELEASE TO SCOOP!';
+    if (ready) return touch ? 'LET GO NOW!' : 'RELEASE NOW!';
+    if (P.state === 'under' || P.state === 'dipping') return touch ? 'LET GO TO SCOOP' : 'RELEASE TO SCOOP';
     if (G.view === 'ar') return touch ? 'DRAG TO STEER • HOLD ON NET TO DIP' : 'POINT TO STEER • HOLD CLICK TO DIP';
     return touch ? 'DRAG TO AIM • HOLD STILL TO DIP' : 'MOVE MOUSE • HOLD CLICK TO DIP';
   },
@@ -586,7 +616,7 @@ const UI = {
     if (!lines[0]) return;
     const h = lines.length * (ch + 3) + 4, y0 = H - h - 1;
     this.ditherFill(0, y0 - 1, W, h + 2, K.INK, 10);
-    const P = G.poi, call = P && (P.state === 'aim' || P.state === 'zoomOut' || (P.state === 'hover' && P.steady > 2.2 && G.mode === 'motion' && G.ctrl === 'slide')) && Math.floor(this.blink * 2.5) % 2 === 0;   // pulse calls to action
+    const P = G.poi, call = P && (P.state === 'aim' || P.state === 'zoomOut' || (P.state === 'under' && G.catchList.length > 0)) && Math.floor(this.blink * 4) % 2 === 0;   // pulse calls to action
     lines.forEach((l, i) => this.text(l, W / 2, y0 + 2 + i * (ch + 3), 'D', call ? K.YELLOW : K.CREAM, 'c'));
     if (G.mode === 'pointer') {
       const lbl = Env.touch ? 'TOUCH MODE' : 'SIM MOTION TEST', tw = this.tw(lbl, 'D');

@@ -458,6 +458,7 @@ uniform vec2 u_shake;
 uniform float u_dither;
 uniform float u_fade;
 uniform float u_vig;
+uniform vec4 u_flash;   // rgb + amount: >0 blends toward the colour, <0 darkens (light/dark alternation)
 out vec4 o;
 const int BAYER[16] = int[16](0, 8, 2, 10, 12, 4, 14, 6, 3, 11, 1, 9, 15, 7, 13, 5);
 vec4 fetch(ivec2 p){ return texelFetch(u_scene, clamp(p, ivec2(0), ivec2(u_res) - 1), 0); }
@@ -471,6 +472,7 @@ void main(){
   vec2 uv = gl_FragCoord.xy / u_res - 0.5; uv.x *= u_res.x / u_res.y;
   c *= 1.0 - u_vig * smoothstep(0.10, 0.42, dot(uv, uv));
   c = mix(c, vec3(0.0), u_fade);
+  if (u_flash.a > 0.0) c = mix(c, u_flash.rgb, u_flash.a); else c *= 1.0 + u_flash.a;
   ivec2 bp = fp & 3;
   c += ((float(BAYER[bp.y * 4 + bp.x]) + 0.5) / 16.0 - 0.5) * u_dither;
   vec3 best = u_pal[0]; float bd = 1e9;
@@ -969,6 +971,10 @@ class Renderer {
     const sh = G.shake > 0 ? Math.round(G.shake * 7) : 0;
     gl.uniform2f(u.u_shake || null, sh ? rndi(-sh, sh) * 0.5 | 0 : 0, sh ? rndi(-sh, sh) * 0.5 | 0 : 0);
     gl.uniform1f(u.u_dither || null, 0.115); gl.uniform1f(u.u_fade || null, G.fade); gl.uniform1f(u.u_vig || null, 0.55);
+    // impact flash (Sakurai #221): a bright frame, a darker one, then a soft fade - so it reads on a bright pool too
+    const fl = G.flash; let fa = 0;
+    if (fl) fa = fl.t < 0.045 ? fl.s : fl.t < 0.09 ? -0.35 * fl.s : fl.s * 0.35 * Math.max(0, 1 - (fl.t - 0.09) / 0.13);
+    gl.uniform4f(u.u_flash || null, fl ? fl.col[0] : 0, fl ? fl.col[1] : 0, fl ? fl.col[2] : 0, fa);
     gl.bindVertexArray(this.vaoEmpty); gl.drawArrays(gl.TRIANGLES, 0, 3);
     gl.bindVertexArray(null);
     gl.activeTexture(gl.TEXTURE3); gl.bindTexture(gl.TEXTURE_2D, null);

@@ -114,6 +114,7 @@ const Sfx = {
   midi(n) { return 440 * Math.pow(2, (n - 69) / 12); },
   // --- game sounds ---
   click() { this.tone(1320, 1320, 0.035, 'square', 0.035); },
+  ting() { this.tone(2093, 2637, 0.07, 'triangle', 0.03); this.tone(3136, 3136, 0.05, 'sine', 0.012, 0.05); },   // "a fish is over the net"
   beep(hi) { this.tone(hi ? 1760 : 880, hi ? 1760 : 880, 0.09, 'square', 0.045); },
   bubble() { const f = 340 + Math.random() * 520; this.tone(f, f * (1.7 + Math.random() * 0.7), 0.035 + Math.random() * 0.03, 'sine', 0.018 + Math.random() * 0.02); },
   gurgle(n = 4) { for (let i = 0; i < n; i++) { const f = 300 + Math.random() * 500; this.tone(f, f * (1.6 + Math.random()), 0.04 + Math.random() * 0.03, 'sine', 0.02 + Math.random() * 0.02, i * (0.035 + Math.random() * 0.04)); } },
