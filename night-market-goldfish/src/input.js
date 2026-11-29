@@ -20,7 +20,7 @@ const TUNE_DEFAULTS = {
   speedUnder: 0.24,   // m/s under water
   dipPush: 2.3,       // m/s^2 downward push that dips the poi
   scoopLift: 3.0,     // m/s^2 upward lift that scoops
-  holdDip: 1.0,       // s of holding level that dips by itself (0 = off)
+  deepDip: 12,        // cm: pushing down again under water sinks the net this deep (0 = off)
 };
 const TUNE = Object.assign({}, TUNE_DEFAULTS);
 try {
@@ -71,7 +71,7 @@ const Sensors = {
   pitch: 0, roll: 0, rawPitch: 0, rawRoll: 0, calP: 0, calR: 0, calibrated: false,
   fP: new OneEuro(1.1, 0.010, 1.0), fR: new OneEuro(1.1, 0.010, 1.0),
   accP: null, accR: null, hold: 0, spikes: 0, pitchRate: 0, prevP: null, prevT: 0,
-  g: [0, 0, 0], gReady: false, vAcc: 0, vRaw: 0, lastNegT: -9, liftCool: 0, pressCool: 0, liftBlock: 0, pressBlock: 0,
+  g: [0, 0, 0], gReady: false, vAcc: 0, vRaw: 0, lastNegT: -9, lastPosT: -9, liftCool: 0, pressCool: 0, liftBlock: 0, pressBlock: 0,
   gSign: 1, gravTilt: false,
   gestures: [], log: [], logOn: true, maxLog: 1200,
 
@@ -160,9 +160,12 @@ const Sensors = {
     this.vRaw = v;
     this.vAcc += (clamp(v, -30, 30) - this.vAcc) * (1 - Math.exp(-dt * TAU * 8));
     if (this.vAcc < -1.6) this.lastNegT = t;
+    if (this.vAcc > 1.6) this.lastPosT = t;
     if (this.calibrated) {
       if (this.vAcc > TUNE.scoopLift && t > this.liftCool && t > this.liftBlock && t - this.lastNegT > 0.16) this.emit('lift', this.vAcc, t, 'accel');
-      if (this.vAcc < -TUNE.dipPush && t > this.pressCool && t > this.pressBlock) { this.emit('press', -this.vAcc, t, 'accel'); this.liftBlock = t + 0.38; }
+      // a push = a downward jolt that isn't the braking of an upward move (a soft lift that missed the scoop
+      // threshold must not turn into a deeper dip)
+      if (this.vAcc < -TUNE.dipPush && t > this.pressCool && t > this.pressBlock && t - this.lastPosT > 0.16) { this.emit('press', -this.vAcc, t, 'accel'); this.liftBlock = t + 0.38; }
     }
     // fallback tilt source when the device sends motion but no orientation events
     if (t - this.lastRealOri > 0.8) {

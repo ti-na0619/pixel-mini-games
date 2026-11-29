@@ -38,14 +38,19 @@ const FISH_COLS = [
 ];
 
 const TIPS = [
-  'SLIDE IN FROM THE SIDE - FISH IGNORE A SLOW POI.',
-  'YOUR SHADOW SPOOKS THEM. DIP AWAY FROM THE SCHOOL.',
-  'A WET POI IS WEAK. DON\'T TRY THE KOI LAST!',
-  'BRISK LIFT, NOT A YANK. THE PAPER HATES JERKS.',
-  'FAST SWEEPS UNDERWATER TEAR THE PAPER.',
-  'SCOOP 2+ FISH AT ONCE FOR A COMBO BONUS.',
+  ['SLIDE IN FROM THE SIDE - FISH IGNORE A SLOW POI.', '從旁邊慢慢靠近，魚不怕慢慢移動的網子。'],
+  ['YOUR SHADOW SPOOKS THEM. DIP AWAY FROM THE SCHOOL.', '網子的影子會嚇到魚，在魚群旁邊入水。'],
+  ['A WET POI IS WEAK. DON\'T TRY THE KOI LAST!', '紙網濕了會變弱，別留到最後才撈錦鯉！'],
+  ['BRISK LIFT, NOT A YANK. THE PAPER HATES JERKS.', '往上抬要俐落但別猛扯，紙網怕突然用力。'],
+  ['FAST SWEEPS UNDERWATER TEAR THE PAPER.', '在水裡移動太快，紙網會破掉。'],
+  ['SCOOP 2+ FISH AT ONCE FOR A COMBO BONUS.', '一次撈起兩條以上，有連撈加分。'],
+  ['A DEEP SCOOP REACHES MORE FISH BUT STRAINS THE PAPER.', '沉到深處撈得到更多魚，但紙網比較吃力。'],
 ];
-const TIPS_AR = ['TAP WHERE A SCHOOL IS RESTING, THEN STAY PUT.', 'ZOOM OUT ANY TIME TO PICK A BETTER SPOT.', 'THE MINI-MAP SHOWS WHICH PART OF THE POOL YOU SEE.'];
+const TIPS_AR = [
+  ['TAP WHERE A SCHOOL IS RESTING, THEN STAY PUT.', '點魚群停留的地方，然後網子別亂動。'],
+  ['ZOOM OUT ANY TIME TO PICK A BETTER SPOT.', '隨時可以拉遠，換個更好的位置。'],
+  ['THE MINI-MAP SHOWS WHICH PART OF THE POOL YOU SEE.', '小地圖會顯示你正在看魚池的哪一塊。'],
+];
 
 const UI = {
   cv: null, ctx: null, W: 160, H: 340, buttons: [], cache: new Map(), pressed: null,
@@ -85,6 +90,33 @@ const UI = {
     const key = st + '|' + color + '|' + (outline || '') + '|' + str;
     let c = this.cache.get(key);
     if (c) return c;
+    const { mask, mw, mh, adv, cap } = CJK_RE.test(str) ? this.cjkMask(str, st) : this.latinMask(str, st);
+    const pad = outline ? 1 : 0, ow = mw + pad * 2, oh = mh + pad * 2;
+    const out = document.createElement('canvas'); out.width = ow; out.height = oh;
+    const og = out.getContext('2d', { willReadFrequently: true }), img = og.createImageData(ow, oh), D = img.data;
+    const rgb = (h) => [parseInt(h.slice(1, 3), 16), parseInt(h.slice(3, 5), 16), parseInt(h.slice(5, 7), 16)];
+    const fc = rgb(color), oc = outline ? rgb(outline) : null;
+    for (let y = 0; y < oh; y++) for (let x = 0; x < ow; x++) {
+      const mx = x - pad, my = y - pad;
+      const on = mx >= 0 && my >= 0 && mx < mw && my < mh && mask[my * mw + mx];
+      const o = (y * ow + x) * 4;
+      if (on) { D[o] = fc[0]; D[o + 1] = fc[1]; D[o + 2] = fc[2]; D[o + 3] = 255; continue; }
+      if (oc) {
+        let near = false;
+        for (let dy = -1; dy <= 1 && !near; dy++) for (let dx = -1; dx <= 1; dx++) {
+          const ax = mx + dx, ay = my + dy;
+          if (ax >= 0 && ay >= 0 && ax < mw && ay < mh && mask[ay * mw + ax]) { near = true; break; }
+        }
+        if (near) { D[o] = oc[0]; D[o + 1] = oc[1]; D[o + 2] = oc[2]; D[o + 3] = 255; }
+      }
+    }
+    og.putImageData(img, 0, 0);
+    c = { cv: out, w: adv, cap, pad };
+    if (this.cache.size > 500) this.cache.clear();
+    this.cache.set(key, c);
+    return c;
+  },
+  latinMask(str, st) {
     const title = st[0] === 'T', web = title ? this.fonts.title : this.fonts.data;
     let mask, mw, mh, adv, cap;
     if (web) {
@@ -115,30 +147,38 @@ const UI = {
         }
       });
     }
-    const pad = outline ? 1 : 0, ow = mw + pad * 2, oh = mh + pad * 2;
-    const out = document.createElement('canvas'); out.width = ow; out.height = oh;
-    const og = out.getContext('2d', { willReadFrequently: true }), img = og.createImageData(ow, oh), D = img.data;
-    const rgb = (h) => [parseInt(h.slice(1, 3), 16), parseInt(h.slice(3, 5), 16), parseInt(h.slice(5, 7), 16)];
-    const fc = rgb(color), oc = outline ? rgb(outline) : null;
-    for (let y = 0; y < oh; y++) for (let x = 0; x < ow; x++) {
-      const mx = x - pad, my = y - pad;
-      const on = mx >= 0 && my >= 0 && mx < mw && my < mh && mask[my * mw + mx];
-      const o = (y * ow + x) * 4;
-      if (on) { D[o] = fc[0]; D[o + 1] = fc[1]; D[o + 2] = fc[2]; D[o + 3] = 255; continue; }
-      if (oc) {
-        let near = false;
-        for (let dy = -1; dy <= 1 && !near; dy++) for (let dx = -1; dx <= 1; dx++) {
-          const ax = mx + dx, ay = my + dy;
-          if (ax >= 0 && ay >= 0 && ax < mw && ay < mh && mask[ay * mw + ax]) { near = true; break; }
+    return { mask, mw, mh, adv, cap };
+  },
+  /* Chinese: 11x11 pixel glyphs on a 12px advance, sitting on the same baseline as the Latin runs
+     around them (digits, "x2", "HTTPS"...). T2 doubles every pixel. */
+  cjkMask(str, st) {
+    const s = st === 'T2' ? 2 : 1, F = ZH_FONT, A = F.adv * s, runs = [];
+    for (const ch of str) {
+      const k = CJK_RE.test(ch) && ZhFont.has(ch), last = runs[runs.length - 1];
+      if (last && last.k === k) last.s += ch; else runs.push({ k, s: ch });
+    }
+    let B = (F.base + 1) * s, below = (F.h - F.base - 1) * s, adv = 0;   // B: first row under the letters
+    for (const r of runs) if (!r.k) { r.m = this.latinMask(r.s, st); B = Math.max(B, r.m.cap); below = Math.max(below, r.m.mh - r.m.cap); }
+    for (const r of runs) { r.x = adv; adv += r.k ? [...r.s].length * A : r.m.adv; }
+    const mw = adv + 2, mh = B + below, mask = new Uint8Array(mw * mh), top = B - (F.base + 1) * s;
+    for (const r of runs) {
+      if (r.k) {
+        let x0 = r.x;
+        for (const ch of r.s) {
+          const gi = ZhFont.index.get(ch);
+          for (let y = 0; y < F.h; y++) for (let x = 0; x < F.w; x++) if (ZhFont.px(gi, x, y)) {
+            for (let yy = 0; yy < s; yy++) for (let xx = 0; xx < s; xx++) mask[(top + y * s + yy) * mw + x0 + x * s + xx] = 1;
+          }
+          x0 += A;
         }
-        if (near) { D[o] = oc[0]; D[o + 1] = oc[1]; D[o + 2] = oc[2]; D[o + 3] = 255; }
+      } else {
+        const m = r.m, oy = B - m.cap;
+        for (let y = 0; y < m.mh; y++) for (let x = 0; x < m.mw; x++) {
+          if (m.mask[y * m.mw + x] && x + r.x < mw && y + oy >= 0 && y + oy < mh) mask[(y + oy) * mw + x + r.x] = 1;
+        }
       }
     }
-    og.putImageData(img, 0, 0);
-    c = { cv: out, w: adv, cap, pad };
-    if (this.cache.size > 500) this.cache.clear();
-    this.cache.set(key, c);
-    return c;
+    return { mask, mw, mh, adv, cap: B };
   },
   text(str, x, y, st = 'D', color = K.CREAM, align = 'l', outline = K.INK) {
     const t = this.textImg(String(str), st, color, outline);
@@ -147,14 +187,33 @@ const UI = {
     return t.w;
   },
   tw(str, st = 'D') { return this.textImg(String(str), st, K.WHITE, null).w; },
-  capH(st) { return this.textImg('H', st, K.WHITE, null).cap; },
+  capH(st) { return this.textImg(I18N.zh ? '中' : 'H', st, K.WHITE, null).cap; },
   // wrap text to width (word wrap on spaces / bullets)
   wrap(str, st, maxW) {
     if (this.tw(str, st) <= maxW) return [str];
     const parts = str.split(' • ');
     if (parts.length > 1 && parts.every((p) => this.tw(p, st) <= maxW)) return parts;
-    const words = str.split(' '), lines = []; let cur = '';
-    for (const w of words) { const t = cur ? cur + ' ' + w : w; if (this.tw(t, st) > maxW && cur) { lines.push(cur); cur = w; } else cur = t; }
+    // break between words, and between Chinese characters (punctuation stays with its neighbour)
+    const toks = []; let sp = false;
+    for (const ch of str) {
+      if (ch === ' ') { sp = true; continue; }
+      const cjk = CJK_RE.test(ch), last = toks[toks.length - 1];
+      const glue = last && !sp && (/[「『（]$/.test(last.s) || (cjk ? /[，。！？：；、）」』…～]/.test(ch) : !last.cjk));
+      if (glue) { last.s += ch; last.cjk = cjk; } else toks.push({ s: ch, sp: sp && toks.length > 0, cjk });
+      sp = false;
+    }
+    const lines = []; let cur = '';
+    for (const t of toks) {
+      const cand = cur ? cur + (t.sp ? ' ' : '') + t.s : t.s;
+      if (cur && this.tw(cand, st) > maxW) {
+        // Chinese reads better broken after a comma / colon than mid-phrase, if that still fills half the line
+        const cut = Math.max(...['，', '、', '：', '；'].map((c) => cur.lastIndexOf(c)));
+        if (cut > 0 && cut < cur.length - 1 && this.tw(cur.slice(0, cut + 1), st) >= maxW * 0.5) {
+          lines.push(cur.slice(0, cut + 1)); cur = cur.slice(cut + 1) + (t.sp ? ' ' : '') + t.s;
+          if (this.tw(cur, st) > maxW) { lines.push(cur.slice(0, -t.s.length).trimEnd()); cur = t.s; }
+        } else { lines.push(cur); cur = t.s; }
+      } else cur = cand;
+    }
     if (cur) lines.push(cur);
     return lines;
   },
@@ -306,6 +365,8 @@ const UI = {
     else if (id === 'recenter') G.recenter();
     else if (id === 'view') { G.toggleView(); if (!Sfx.ctx) Sfx.init(); Sfx.click(); }
     else if (id === 'zoomout') G.zoomOut();
+    else if (id === 'zoomin') G.zoomBackIn();
+    else if (id === 'lang') { I18N.set(I18N.zh ? 'en' : 'zh'); this.cache.clear(); this.tip = null; if (!Sfx.ctx) Sfx.init(); Sfx.click(); }
   },
 
   /* ------------------------------ drawing ------------------------------ */
@@ -335,9 +396,10 @@ const UI = {
     this.ditherFill(0, 0, W, H, K.NIGHT, 6);
     L.shown = Math.min(L.p, L.shown + dt * 1.4);
     for (const [p, l] of L.events) if (p <= L.shown + 0.02) L.label = l;   // stage label tracks the visible bar
+    const lbl = I18N.zh ? L.label.replace(/^[A-Z !]+/, (m) => LOAD_ZH[m.trim()] ? LOAD_ZH[m.trim()] + ' ' : m).trim() : L.label;
     const bw = Math.min(110, W - 30), bh = 9, bx = Math.round((W - bw) / 2), by = Math.round(H / 2);
-    this.text('NIGHT MARKET', W / 2, by - 40, 'T1', K.YELLOW, 'c');
-    this.text('GOLDFISH', W / 2, by - 28, 'T1', K.ORANGE, 'c');
+    this.text(say('NIGHT MARKET', '夏日夜市'), W / 2, by - 40, 'T1', K.YELLOW, 'c');
+    this.text(say('GOLDFISH', '撈金魚'), W / 2, by - 28 + (I18N.zh ? 2 : 0), 'T1', K.ORANGE, 'c');
     this.frame(bx - 2, by - 2, bw + 4, bh + 4, K.CREAM);
     this.rect(bx - 1, by - 1, bw + 2, bh + 2, K.INK);
     const fw = Math.round(bw * L.shown);
@@ -347,44 +409,61 @@ const UI = {
     const fr = Math.floor(this.blink * 6) % 2;
     this.ctx.drawImage(this.sprites.fish[0][fr], bx + fw - 4, by - 9);
     this.text(String(Math.floor(L.shown * 100)).padStart(3, ' ') + '%', W / 2, by + bh + 6, 'D', K.CREAM, 'c');
-    this.text(L.label, W / 2, by + bh + 7 + this.capH('D') + 4, 'D', K.MAUVE, 'c');
+    this.text(lbl, W / 2, by + bh + 7 + this.capH('D') + 4, 'D', K.MAUVE, 'c');
     this.text(G.assetPath === 'main-thread' ? 'MAIN THREAD' : 'WEB WORKER', W / 2, H - 16, 'D', K.PLUM, 'c', null);
   },
   drawTitle() {
-    const W = this.W, H = this.H, t = this.blink;
+    const W = this.W, H = this.H, t = this.blink, zh = I18N.zh;
     const ly = Math.round(H * 0.13), cd = this.capH('D');
     this.ditherFill(0, ly - 10, W, 63 + cd, K.INK, 13);
     this.rect(0, ly - 11, W, 1, K.AMBER); this.rect(0, ly + 53 + cd, W, 1, K.AMBER);
-    this.text('NIGHT MARKET', W / 2, ly - 4, 'T1', K.YELLOW, 'c');
     const bob = Math.round(Math.sin(t * 2.2) * 1.5);
-    this.text('GOLDFISH', W / 2 + 1, ly + 9 + bob + 1, 'T2', K.DRED, 'c', K.INK);
-    this.text('GOLDFISH', W / 2, ly + 9 + bob, 'T2', K.ORANGE, 'c', K.INK);
-    this.text('SCOOPING', W / 2, ly + 29, 'T2', K.CREAM, 'c', K.INK);
-    this.text('~ SUMMER NIGHT FAIR ~', W / 2, ly + 50, 'D', K.AMBER, 'c');
+    if (zh) {   // 夏日夜市 / big 撈金魚 / a little English sign underneath
+      this.text('夏日夜市', W / 2, ly - 5, 'T1', K.YELLOW, 'c');
+      this.text('撈金魚', W / 2 + 1, ly + 12 + bob + 1, 'T2', K.DRED, 'c', K.INK);
+      this.text('撈金魚', W / 2, ly + 12 + bob, 'T2', K.ORANGE, 'c', K.INK);
+      this.text('~ GOLDFISH SCOOPING ~', W / 2, ly + 47, 'D', K.AMBER, 'c');
+    } else {
+      this.text('NIGHT MARKET', W / 2, ly - 4, 'T1', K.YELLOW, 'c');
+      this.text('GOLDFISH', W / 2 + 1, ly + 9 + bob + 1, 'T2', K.DRED, 'c', K.INK);
+      this.text('GOLDFISH', W / 2, ly + 9 + bob, 'T2', K.ORANGE, 'c', K.INK);
+      this.text('SCOOPING', W / 2, ly + 29, 'T2', K.CREAM, 'c', K.INK);
+      this.text('~ SUMMER NIGHT FAIR ~', W / 2, ly + 50, 'D', K.AMBER, 'c');
+    }
     // how-to lines for the chosen view, then the view toggle; laid out to fit any screen height
-    const lines = G.view === 'ar' ? ['TAP THE POOL = ZOOM IN', 'TILT PHONE = MOVE POI', 'PUSH DOWN = DIP', 'LIFT UP FAST = SCOOP'] : ['TILT PHONE = MOVE POI', 'PUSH DOWN = DIP', 'LIFT UP FAST = SCOOP'];
-    const ch = this.capH('D'), lh = ch + 4, tgh = ch + 7, bw = 72, bh = 19;
+    const lines = [
+      ...(G.view === 'ar' ? [say('TAP THE POOL = ZOOM IN', '點魚池：拉近鏡頭')] : []),
+      say('TILT PHONE = MOVE POI', '傾斜手機：移動網子'), say('PUSH DOWN = DIP', '往下壓：網子入水'),
+      ...(TUNE.deepDip > 0 ? [say('PUSH AGAIN = SINK DEEPER', '再往下壓：沉得更深')] : []),
+      say('LIFT UP FAST = SCOOP', '快速往上抬：撈起'),
+    ];
+    const ch = this.capH('D'), lh = ch + 4, tgh = ch + 7, bw = 72, bh = zh ? 21 : 19;
     const wrapped = lines.flatMap((l) => this.wrap(l, 'D', W - 12));
     const warnB = Env.touch && (Env.embedded || Env.policyBlocked || !Env.secure);
-    const warnL = warnB ? this.wrap(Env.embedded ? 'PREVIEW BLOCKS THE GYRO: OPEN VIA HTTPS' : 'GYRO NEEDS AN HTTPS PAGE', 'D', W - 8) : [];
-    const bestY = warnB ? H - 8 - (warnL.length + 1) * lh : H - 28;
+    const warnL = warnB ? this.wrap(Env.embedded ? say('PREVIEW BLOCKS THE GYRO: OPEN VIA HTTPS', '預覽視窗不能用陀螺儀，請開啟 HTTPS 網址') : say('GYRO NEEDS AN HTTPS PAGE', '陀螺儀需要 HTTPS 網頁'), 'D', W - 8) : [];
+    const bestY = warnB ? H - 8 - (warnL.length + 1) * lh : H - 6 - 2 * lh;
     const need = bh + 8 + wrapped.length * lh + 4 + 5 + tgh;
     const by = Math.max(ly + 60 + cd, Math.round(Math.min(H * 0.60, bestY - 8 - need)));
-    this.button('start', W / 2 - bw / 2, by, bw, bh, 'START', 'T1', K.ORANGE, K.CREAM);
-    if (Math.floor(t * 2) % 2 === 0) { this.text('▶', W / 2 - bw / 2 - 9, by + 6, 'T1', K.YELLOW, 'l'); }
+    this.button('start', W / 2 - bw / 2, by, bw, bh, say('START', '開始'), 'T1', K.ORANGE, K.CREAM);
+    if (Math.floor(t * 2) % 2 === 0) { this.text('▶', W / 2 - bw / 2 - 9, by + Math.round(bh / 2) - 3, 'T1', K.YELLOW, 'l'); }
     let y = by + bh + 8;
     this.ditherFill(4, y - 3, W - 8, wrapped.length * lh + 4, K.INK, 12);
     for (const s of wrapped) { this.text(s, W / 2, y, 'D', K.LGREY, 'c'); y += lh; }
     // camera style: AR close-up (default) or the classic fixed overhead view
-    const vl = G.view === 'ar' ? 'VIEW: AR CLOSE-UP' : 'VIEW: CLASSIC', vw = Math.min(W - 16, this.tw(vl, 'D') + 12);
+    const vl = G.view === 'ar' ? say('VIEW: AR CLOSE-UP', '視角：AR 近景') : say('VIEW: CLASSIC', '視角：經典全景'), vw = Math.min(W - 16, this.tw(vl, 'D') + 12);
     this.button('view', W / 2 - vw / 2, y + 5, vw, tgh, vl, 'D', G.view === 'ar' ? K.BLUE : K.PLUM, K.CREAM);
+    const best = say('BEST ', '最高分 ') + String(G.best).padStart(6, '0');
     if (warnB) {
       warnL.forEach((l, i) => this.text(l, W / 2, H - 4 - (warnL.length - i) * lh, 'D', Math.floor(t * 2) % 2 ? K.AMBER : K.YELLOW, 'c'));
-      this.text('BEST ' + String(G.best).padStart(6, '0'), W / 2, bestY, 'D', K.YELLOW, 'c');
+      this.text(best, W / 2, bestY, 'D', K.YELLOW, 'c');
     } else {
-      this.text(Env.touch ? 'NO GYRO? TOUCH WORKS TOO' : (this.W > 190 ? 'NO GYRO? MOUSE / TOUCH WORKS' : 'NO GYRO? MOUSE WORKS'), W / 2, H - 15, 'D', K.MAUVE, 'c');
-      this.text('BEST ' + String(G.best).padStart(6, '0'), W / 2, H - 28, 'D', K.YELLOW, 'c');
+      const ng = Env.touch ? say('NO GYRO? TOUCH WORKS TOO', '沒有陀螺儀？也可以用觸控') : (this.W > 190 ? say('NO GYRO? MOUSE / TOUCH WORKS', '沒有陀螺儀？可用滑鼠或觸控') : say('NO GYRO? MOUSE WORKS', '沒有陀螺儀？可以用滑鼠'));
+      this.text(ng, W / 2, H - 4 - lh, 'D', K.MAUVE, 'c');
+      this.text(best, W / 2, bestY, 'D', K.YELLOW, 'c');
     }
+    // language: 中文 / EN
+    const ll = zh ? 'EN' : '中文', lw = this.tw(ll, 'D') + 8;
+    this.button('lang', 3, 3, lw, ch + 6, ll, 'D', K.PLUM, K.CREAM);
   },
   drawCalib() {
     const W = this.W, H = this.H, c = G.calib, ch = this.capH('D');
@@ -396,54 +475,55 @@ const UI = {
     let y = py + 30;
     if (c.phase === 'count') {
       if (c.quick) {   // replay: a short re-level instead of the 3-2-1
-        this.text('READY?', W / 2, py - 22, 'T1', K.YELLOW, 'c');
-        for (const s of this.wrap('HOLD THE PHONE LEVEL', 'D', W - 10)) { this.text(s, W / 2, y, 'D', K.LGREY, 'c'); y += ch + 4; }
+        this.text(say('READY?', '準備好了嗎？'), W / 2, py - 22, 'T1', K.YELLOW, 'c');
+        for (const s of this.wrap(say('HOLD THE PHONE LEVEL', '把手機拿平'), 'D', W - 10)) { this.text(s, W / 2, y, 'D', K.LGREY, 'c'); y += ch + 4; }
         return;
       }
-      this.text('HOLD STEADY', W / 2, py - 22, 'T1', K.YELLOW, 'c');
+      this.text(say('HOLD STEADY', '拿穩手機'), W / 2, py - 22, 'T1', K.YELLOW, 'c');
       this.text('←', W / 2 - 18, py + 6, 'D', K.MAUVE, 'c'); this.text('→', W / 2 + 18, py + 6, 'D', K.MAUVE, 'c');
       const n = 3 - Math.min(3, Math.floor(G.calibT / 0.5));
-      this.text(n > 0 ? String(n) : 'GO!', W / 2, y, 'T2', n > 0 ? K.CREAM : K.LGREEN, 'c'); y += 26;
-      for (const s of this.wrap('THIS ANGLE BECOMES THE WATER LEVEL', 'D', W - 10)) { this.text(s, W / 2, y, 'D', K.LGREY, 'c'); y += ch + 4; }
+      this.text(n > 0 ? String(n) : say('GO!', '開始！'), W / 2, y, 'T2', n > 0 ? K.CREAM : K.LGREEN, 'c'); y += 26;
+      for (const s of this.wrap(say('THIS ANGLE BECOMES THE WATER LEVEL', '現在的角度會成為水平基準'), 'D', W - 10)) { this.text(s, W / 2, y, 'D', K.LGREY, 'c'); y += ch + 4; }
       y += 6;
-      for (const s of this.wrap('THEN TILT TO MOVE THE NET', 'D', W - 10)) { this.text(s, W / 2, y, 'D', K.MAUVE, 'c'); y += ch + 4; }
+      for (const s of this.wrap(say('THEN TILT TO MOVE THE NET', '接著傾斜手機來移動網子'), 'D', W - 10)) { this.text(s, W / 2, y, 'D', K.MAUVE, 'c'); y += ch + 4; }
       return;
     }
     // waiting for data / for the iOS popup
     const pending = G.permission === 'pending';
-    this.text(pending ? 'ALLOW MOTION' : 'GYRO CHECK', W / 2, py - 22, 'T1', K.YELLOW, 'c');
+    this.text(pending ? say('ALLOW MOTION', '允許動作感應') : say('GYRO CHECK', '檢查陀螺儀'), W / 2, py - 22, 'T1', K.YELLOW, 'c');
     const dots = '.'.repeat(1 + Math.floor(this.blink * 3) % 3);
-    const msg = pending ? 'TAP "ALLOW" IN THE POPUP TO USE TILT CONTROLS' : 'WAITING FOR MOTION SENSOR' + dots;
+    const msg = pending ? say('TAP "ALLOW" IN THE POPUP TO USE TILT CONTROLS', '請在跳出的視窗按「允許」，才能用傾斜操作') : say('WAITING FOR MOTION SENSOR', '等待動作感應器') + dots;
     for (const s of this.wrap(msg, 'D', W - 12)) { this.text(s, W / 2, y, 'D', K.LGREY, 'c'); y += ch + 4; }
   },
   sensorReason() {
-    if (G.permission === 'denied') return ['MOTION ACCESS WAS DENIED.', 'RELOAD THE PAGE, TAP START AND CHOOSE "ALLOW".'];
-    if (Env.embedded || Env.policyBlocked) return ['THIS PREVIEW WINDOW BLOCKS THE GYRO.', 'OPEN THE GAME FROM AN HTTPS LINK IN SAFARI OR CHROME.'];
-    if (!Env.secure) return ['PHONES ONLY SHARE TILT DATA WITH HTTPS PAGES.', 'OPEN THE GAME FROM AN HTTPS LINK.'];
-    return ['NO DATA FROM THE MOTION SENSOR.', 'OPEN THE GAME FROM AN HTTPS LINK IN SAFARI OR CHROME.'];
+    const browser = say('OPEN THE GAME FROM AN HTTPS LINK IN SAFARI OR CHROME.', '請用 Safari 或 Chrome 開啟遊戲的 HTTPS 網址。');
+    if (G.permission === 'denied') return [say('MOTION ACCESS WAS DENIED.', '動作感應權限被拒絕了。'), say('RELOAD THE PAGE, TAP START AND CHOOSE "ALLOW".', '請重新整理頁面，按開始後選「允許」。')];
+    if (Env.embedded || Env.policyBlocked) return [say('THIS PREVIEW WINDOW BLOCKS THE GYRO.', '這個預覽視窗擋住了陀螺儀。'), browser];
+    if (!Env.secure) return [say('PHONES ONLY SHARE TILT DATA WITH HTTPS PAGES.', '手機只會把傾斜資料給 HTTPS 網頁。'), say('OPEN THE GAME FROM AN HTTPS LINK.', '請用 HTTPS 網址開啟遊戲。')];
+    return [say('NO DATA FROM THE MOTION SENSOR.', '動作感應器沒有傳來資料。'), browser];
   },
   drawBlocked() {
     const W = this.W, H = this.H, ch = this.capH('D');
     const px = 5, pw = W - 10;
     let y = Math.round(H * 0.16);
-    this.text('NO GYRO DATA', W / 2, y, 'T1', K.RED, 'c'); y += 16;
+    this.text(say('NO GYRO DATA', '沒有陀螺儀資料'), W / 2, y, 'T1', K.RED, 'c'); y += I18N.zh ? 18 : 16;
     const [why, fix] = this.sensorReason();
     for (const s of this.wrap(why, 'D', pw - 4)) { this.text(s, W / 2, y, 'D', K.CREAM, 'c'); y += ch + 4; }
     y += 6;
     this.rect(px + 8, y - 4, pw - 16, 1, K.BROWN);
     for (const s of this.wrap(fix, 'D', pw - 4)) { this.text(s, W / 2, y, 'D', K.YELLOW, 'c'); y += ch + 4; }
     y += 8;
-    const yn = (b) => (b ? 'YES' : 'NO');
-    const diag = ['HTTPS ' + yn(Env.secure), 'IN PREVIEW ' + yn(Env.embedded || Env.policyBlocked), 'PERMISSION ' + String(G.permission || '-').toUpperCase().replace('NOT-REQUIRED', 'N/A'), 'SENSOR EVENTS ' + (Sensors.oriCount + Sensors.motCount)];
+    const yn = (b) => (b ? say('YES', '是') : say('NO', '否'));
+    const diag = ['HTTPS ' + yn(Env.secure), say('IN PREVIEW ', '預覽視窗 ') + yn(Env.embedded || Env.policyBlocked), say('PERMISSION ', '權限 ') + String(G.permission || '-').toUpperCase().replace('NOT-REQUIRED', 'N/A'), say('SENSOR EVENTS ', '感應器事件 ') + (Sensors.oriCount + Sensors.motCount)];
     const dh = diag.length * (ch + 4) + 6;
     this.rect(px + 10, y - 4, pw - 20, dh, K.INK); this.frame(px + 10, y - 4, pw - 20, dh, K.PLUM);
     for (const d of diag) { this.text(d, W / 2, y, 'D', K.GREY, 'c'); y += ch + 4; }
     y += 2;
     const bw = Math.min(W - 24, 104), bh = 18;
     let by = Math.max(y + 10, Math.round(H * 0.62));
-    this.button('retry', W / 2 - bw / 2, by, bw, bh, 'RETRY', 'T1', K.BLUE, K.CREAM); by += bh + 10;
-    this.button('touch', W / 2 - bw / 2, by, bw, bh, 'TOUCH MODE', 'T1', K.ORANGE, K.CREAM); by += bh + 8;
-    for (const s of this.wrap('TOUCH MODE: DRAG TO AIM, HOLD STILL TO DIP, LET GO TO SCOOP', 'D', W - 12)) { this.text(s, W / 2, by, 'D', K.LGREY, 'c'); by += ch + 4; }
+    this.button('retry', W / 2 - bw / 2, by, bw, bh, say('RETRY', '再試一次'), 'T1', K.BLUE, K.CREAM); by += bh + 10;
+    this.button('touch', W / 2 - bw / 2, by, bw, bh, say('TOUCH MODE', '觸控模式'), 'T1', K.ORANGE, K.CREAM); by += bh + 8;
+    for (const s of this.wrap(say('TOUCH MODE: DRAG TO AIM, HOLD STILL TO DIP, LET GO TO SCOOP', '觸控模式：拖曳瞄準，按住不動入水，放開撈起'), 'D', W - 12)) { this.text(s, W / 2, by, 'D', K.LGREY, 'c'); by += ch + 4; }
   },
   drawHUD() {
     const W = this.W, H = this.H, g = this.ctx, P = G.poi, ch = this.capH('D');
@@ -469,7 +549,7 @@ const UI = {
     // ---- score block ----
     const sx = bx + 47, room = W - 60 - sx;
     const scoreStr = String(G.score).padStart(5, '0'), sst = this.tw(scoreStr, 'DL') <= room ? 'DL' : 'D';
-    this.text('SCORE', sx, by + 1, 'D', K.MAUVE);
+    this.text(say('SCORE', '分數'), sx, by + 1, 'D', K.MAUVE);
     this.text(scoreStr, sx, by + ch + 3, sst, K.CREAM);
     const sh2 = this.capH(sst);
     g.drawImage(this.sprites.fish[0][Math.floor(this.blink * 4) % 2], sx, by + ch + sh2 + 7);
@@ -486,7 +566,7 @@ const UI = {
       const segs = 10, fill = Math.ceil(clamp(P.D, 0, 1) * segs);
       const col = P.D > 0.6 ? K.GREEN : P.D > 0.3 ? K.AMBER : K.RED;
       for (let i = 0; i < segs; i++) this.rect(bxx + i * 3, byy, 2, 5, i < fill ? (crit && !blinkOn ? K.DRED : col) : K.DUSK);
-      const label = P.broken ? 'TORN!' : crit ? 'SOFT!' : P.wet > 0.6 ? 'SOGGY' : P.wet > 0.25 ? 'WET' : 'DRY';
+      const label = P.broken ? say('TORN!', '破了！') : crit ? say('SOFT!', '快破！') : P.wet > 0.6 ? say('SOGGY', '濕軟') : P.wet > 0.25 ? say('WET', '濕了') : say('DRY', '乾燥');
       this.text(label, bxx, byy + 8, 'D', crit ? K.RED : P.wet > 0.25 ? K.CYAN : K.LGREEN);
     }
     const left = NETS - G.netsUsed - (P && P.broken ? 1 : 0);
@@ -495,8 +575,8 @@ const UI = {
       g.drawImage(this.miniPoi(ok, (G.netsUsed + i) % 2 ? 'pink' : 'green'), rx + 15 + i * 7, by + 10 + ch + 2);
     }
     // RE-CENTER (re-zero the tilt) button
-    const rw = Math.max(this.tw('RE-CENTER', 'D') + 8, 40), rbx = W - rw - 2, rby = by + 22 + ch;
-    this.button('recenter', rbx, rby, rw, ch + 6, 'RE-CENTER', 'D', G.mode === 'motion' ? K.BLUE : K.DUSK, K.CREAM);
+    const rl = say('RE-CENTER', '校正水平'), rw = Math.max(this.tw(rl, 'D') + 8, 40), rbx = W - rw - 2, rby = by + 22 + ch;
+    this.button('recenter', rbx, rby, rw, ch + 6, rl, 'D', G.mode === 'motion' ? K.BLUE : K.DUSK, K.CREAM);
     if (G.mode === 'motion') {
       const s = ch + 6, lx = rbx - s - 3, t = Sensors.tilt();
       this.rect(lx, rby, s, s, K.INK); this.frame(lx, rby, s, s, K.CYAN);
@@ -504,12 +584,10 @@ const UI = {
       this.rect(lx + c, rby + 2, 1, s - 4, K.DBLUE); this.rect(lx + 2, rby + c, s - 4, 1, K.DBLUE);
       this.rect(lx + c - 1 + Math.round(t.x * r), rby + c - 1 + Math.round(t.z * r), 3, 3, t.mag > 0.03 ? K.LGREEN : K.GREY);
     }
-    // ---- AR close-up: ZOOM OUT + mini-map under the bowl ----
-    if (G.view === 'ar' && P && G.cu > 0.5 && ['hover', 'dipping', 'under', 'lift', 'return'].includes(P.state)) {
-      const zy = by + 34, hov = P.state === 'hover';
-      if (hov) this.button('zoomout', bx, zy, this.tw('ZOOM OUT', 'D') + 8, ch + 6, 'ZOOM OUT', 'D', K.BLUE, K.CREAM);
-      this.drawMiniMap(bx + 1, zy + ch + 10, hov);
-    }
+    // ---- AR close-up: mini-map under the bowl (tap = zoom out); the big zoom button sits bottom-left ----
+    if (G.view === 'ar' && P && G.cu > 0.5 && ['hover', 'dipping', 'under', 'lift', 'return'].includes(P.state)) this.drawMiniMap(bx + 1, by + 34, P.state === 'hover');
+    this.drawZoomButton();
+    this.drawTapPrompt();
     // ---- AR overview: crosshair under the mouse while picking a spot ----
     if (P && P.state === 'aim' && Pointer.inside && Pointer.type === 'mouse' && Pointer.sx >= 0) {
       const p = G.rayPlane(Pointer.sx, Pointer.sy, 0);
@@ -518,8 +596,7 @@ const UI = {
         for (const [dx, dy, w, h] of [[-6, 0, 4, 1], [3, 0, 4, 1], [0, -6, 1, 4], [0, 3, 1, 4]]) { this.rect(x + dx, y + dy + 1, w, h, K.INK); this.rect(x + dx, y + dy, w, h, c); }
       }
     }
-    // ---- hold-still-to-dip ring around the net, and which fish are catchable / spooked ----
-    this.drawDipRing();
+    // ---- which fish are catchable / spooked ----
     this.drawFishMarks();
     // ---- floaters ----
     for (const f of G.floaters) {
@@ -529,9 +606,75 @@ const UI = {
       this.text(f.text, clamp(f.x, 2, W - this.tw(f.text, 'T1') - 2), y, 'T1', f.color, 'l');
     }
     // ---- strain warning ----
-    if (P && P.inWater && P.strain > 0.55 && Math.floor(this.blink * 8) % 2 === 0) this.text('SLOW DOWN!', W / 2, Math.round(H * (G.cu > 0.5 ? 0.44 : 0.74)), 'T1', K.RED, 'c');
+    if (P && P.inWater && P.strain > 0.55 && Math.floor(this.blink * 8) % 2 === 0) this.text(say('SLOW DOWN!', '慢一點！'), W / 2, Math.round(H * (G.cu > 0.5 ? 0.44 : 0.74)), 'T1', K.RED, 'c');
     // ---- bottom hint ----
     this.drawHint();
+  },
+  /* bottom of the free screen area above the hint bar (and the TOUCH MODE tag) */
+  hintTop() {
+    const ch = this.capH('D'), n = this.wrap(this.hintText(), 'D', this.W - 8).filter(Boolean).length;
+    return this.H - (n ? n * (ch + 3) + 6 : 0) - (G.mode === 'pointer' ? ch + 10 : 0);
+  },
+  /* AR: one big thumb-sized button, bottom-left: ZOOM OUT in the close-up, ZOOM IN (back to the last
+     spot) on the overview. A magnifier with -/+ reads at a glance without the label. */
+  drawZoomButton() {
+    const P = G.poi;
+    if (G.view !== 'ar' || G.state !== 'play' || !P) return;
+    const close = G.cu > 0.5 && ['hover', 'dipping', 'under', 'lift', 'return', 'show', 'transfer'].includes(P.state);
+    const over = P.state === 'aim' && G.cu < 0.2 && G.lastSpot;
+    if (!close && !over) return;
+    const on = close ? P.state === 'hover' : P.t >= 0.12, id = close ? 'zoomout' : 'zoomin';
+    const label = close ? say('ZOOM OUT', '拉遠') : say('ZOOM IN', '拉近'), ch = this.capH('D');
+    const s = 28, x = 4, y = this.hintTop() - s - ch - 7, down = this.pressed === id && on, oy = down ? 1 : 0;
+    const base = on ? K.YELLOW : K.DUSK, dark = on ? K.AMBER : K.NIGHT, ink = on ? K.INK : K.PLUM;
+    this.rect(x, y + 1, s, s, K.INK); this.rect(x + 1, y + oy, s - 2, s, K.INK); this.rect(x, y + 1 + oy, s, s - 2, K.INK);
+    this.rect(x + 1, y + 1 + oy, s - 2, s - 2, base);
+    this.ditherFill(x + 1, y + s - 6 + oy, s - 2, 4, dark, 8);
+    if (on) this.rect(x + 3, y + 2 + oy, s - 6, 1, K.CREAM);
+    // magnifier: lens + handle, with - (out) or + (in)
+    const cx = x + 12, cy = y + 12 + oy;
+    for (let a = 0; a < 48; a++) { const t = a / 48 * TAU; this.rect(Math.round(cx + Math.cos(t) * 7) - 1, Math.round(cy + Math.sin(t) * 7) - 1, 2, 2, ink); }
+    this.ellipse(this.ctx, cx + 0.5, cy + 0.5, 5.6, 5.6, on ? K.CREAM : K.MAUVE);
+    for (let i = 0; i < 7; i++) this.rect(cx + 5 + i, cy + 5 + i, 3, 3, ink);
+    this.rect(cx - 3, cy, 7, 2, ink);
+    if (!close) this.rect(cx, cy - 3, 2, 7, ink);
+    this.text(label, Math.max(x + s / 2, 2 + this.tw(label, 'D') / 2), y + s + 3, 'D', on ? K.CREAM : K.GREY, 'c', K.INK);   // keep a wide label on screen
+    if (on) this.buttons.push({ id, x, y, w: s, h: s + ch + 4 });
+  },
+  /* AR overview at the start (or after a few idle seconds): a white glove taps the water, rings spread */
+  drawTapPrompt() {
+    const P = G.poi;
+    if (G.view !== 'ar' || G.state !== 'play' || !P || P.state !== 'aim' || G.cu > 0.05 || (G.lastSpot && P.t < 2.5)) return;
+    const wx = (POOL.x0 + POOL.x1) / 2, wz = (POOL.z0 + POOL.z1) / 2 + 0.12, c = G.project(wx, 0, wz);
+    if (!c) return;
+    const x = Math.round(c[0]), y = Math.round(c[1]), T = 1.3, ph = (this.blink % T) / T;
+    if (this._tapPh !== undefined && this._tapPh < 0.32 && ph >= 0.32) G.ripples.ring(wx, wz, 0.02, -0.0009);   // a real ripple too
+    this._tapPh = ph;
+    // rings spread from the touch point (flattened: they lie on the water)
+    for (const [d, col] of [[0, K.YELLOW], [0.22, K.CREAM]]) {
+      const k = (ph - 0.32 - d) / 0.6;
+      if (k < 0 || k > 1) continue;
+      const rx = 5 + k * 26, ry = rx * 0.42, n = Math.round(rx * 3.2);
+      for (let i = 0; i < n; i++) {
+        if (k > 0.6 && i % 2) continue;
+        const a = i / n * TAU, px = Math.round(x + Math.cos(a) * rx), py = Math.round(y + Math.sin(a) * ry);
+        this.rect(px, py + 1, 2, 1, K.INK); this.rect(px, py, 2, 1, col);
+      }
+    }
+    // the hand: dips onto the point, then lifts
+    const press = ph < 0.32 ? easeInOut(ph / 0.32) : 1 - easeOut(clamp((ph - 0.32) / 0.5, 0, 1));
+    const hy = y + 1 + Math.round((1 - press) * 7);
+    this.ctx.drawImage(this.handSprite(), x - 4, hy);
+    const lbl = say('TAP THE WATER!', '點一下水面！');
+    this.text(lbl, x, hy + 22, 'D', Math.floor(this.blink * 3) % 2 ? K.YELLOW : K.CREAM, 'c', K.INK);
+  },
+  handSprite() {   // white glove, index finger up; fingertip at (5, 0)
+    if (this.sprites.hand) return this.sprites.hand;
+    return (this.sprites.hand = this.mapSprite([
+      '....kk..........', '...kwwk.........', '...kwwk.........', '...kwwk.........', '...kwwk.........',
+      '...kwwkkk.......', '...kwwkwwkkk....', '.kkkwwkwwkwwkk..', 'kwwkwwwwwkwwkwk.', 'kwwkwwwwwwwwwgk.',
+      'kwwwwwwwwwwwwgk.', '.kwwwwwwwwwwwgk.', '.kwwwwwwwwwwwgk.', '..kwwwwwwwwwgk..', '..kwwwwwwwwwgk..',
+      '...kwwwwwwwgk...', '...kbbbbbbbbk...', '...kbbbbbbbbk...', '...kkkkkkkkkk...'], { k: K.INK, w: K.WHITE, g: K.LGREY, b: K.PINK }));
   },
   /* mini-map of the pool: the part the AR camera sees is lit, the dot is the net (tap = zoom out) */
   drawMiniMap(x0, y0, tappable) {
@@ -581,34 +724,23 @@ const UI = {
       this.rect(x - 2, y - 1, 5, 12, K.INK); this.rect(x - 1, y, 3, 6, K.RED); this.rect(x - 1, y + 7, 3, 3, K.RED); this.rect(x - 1, y, 1, 2, K.LPINK);
     }
   },
-  drawDipRing() {
-    const P = G.poi;
-    if (!P || G.state !== 'play' || G.mode !== 'motion' || P.state !== 'hover' || !P.armed || TUNE.holdDip <= 0 || P.steady < 0.15) return;
-    const f = clamp((P.steady - 0.15) / Math.max(0.05, TUNE.holdDip - 0.15), 0, 1);
-    const c = G.project(P.x, P.y, P.z), e = G.project(P.x + POI_R * 1.32, P.y, P.z), e2 = G.project(P.x, P.y, P.z - POI_R * 1.32);
-    const rx = Math.max(10, Math.abs(e[0] - c[0])), ry = Math.max(8, Math.abs(e2[1] - c[1]));
-    const n = Math.max(40, Math.round((rx + ry) * 3.4)), col = f > 0.85 && Math.floor(this.blink * 12) % 2 ? K.WHITE : K.YELLOW;
-    const pt = (i) => { const a = -Math.PI / 2 + i / n * TAU; return [Math.round(c[0] + Math.cos(a) * rx), Math.round(c[1] + Math.sin(a) * ry)]; };
-    for (let i = 0; i < n; i++) { if (i / n > f && i % 4) continue; const [x, y] = pt(i); this.rect(x - 1, y - 1, 4, 4, K.INK); }   // dark rim first
-    for (let i = 0; i < n; i++) { const [x, y] = pt(i); if (i / n <= f) this.rect(x, y, 2, 2, col); else if (i % 4 === 0) this.rect(x, y, 2, 2, K.PLUM); }
-    const [tx, ty] = pt(0);   // a little "down" arrow at 12 o'clock: this ring ends in a dip
-    this.rect(tx - 3, ty - 9, 8, 7, K.INK); this.rect(tx - 2, ty - 8, 6, 2, col); this.rect(tx - 1, ty - 6, 4, 2, col); this.rect(tx, ty - 4, 2, 1, col);
-  },
   hintText() {
     const P = G.poi;
     if (G.state !== 'play' || !P) return '';
     const touch = Env.touch || Pointer.type === 'touch', ready = P.state === 'under' && G.catchList.length > 0;
-    if (P.state === 'aim' || P.state === 'zoomOut') return touch ? 'TAP WHERE YOU WANT TO SCOOP' : 'CLICK WHERE YOU WANT TO SCOOP';
+    const canDeep = P.state === 'under' && TUNE.deepDip > 0 && !P.deep;
+    if (P.state === 'aim' || P.state === 'zoomOut') return touch ? say('TAP WHERE YOU WANT TO SCOOP', '點一下想撈魚的地方') : say('CLICK WHERE YOU WANT TO SCOOP', '點一下想撈魚的地方');
     if (G.mode === 'motion') {
-      if (ready) return 'LIFT UP NOW!';
-      if (P.state === 'under') return 'WAIT FOR A FISH OVER THE NET • THEN LIFT UP';
-      if (P.state === 'hover' && P.armed && TUNE.holdDip > 0 && P.steady > 0.3) return 'KEEP STILL TO DIP... • OR PUSH DOWN';
-      return 'TILT TO MOVE • PUSH DOWN TO DIP';
+      if (ready) return say('LIFT UP NOW!', '快往上抬！');
+      if (canDeep) return say('PUSH AGAIN = DEEPER • LIFT UP = SCOOP', '再往下壓：沉得更深 • 往上抬：撈起');
+      if (P.state === 'under') return say('WAIT FOR A FISH OVER THE NET • THEN LIFT UP', '等魚游到網子上方 • 再往上抬');
+      return say('TILT TO MOVE • PUSH DOWN TO DIP', '傾斜：移動網子 • 往下壓：入水');
     }
-    if (ready) return touch ? 'LET GO NOW!' : 'RELEASE NOW!';
-    if (P.state === 'under' || P.state === 'dipping') return touch ? 'LET GO TO SCOOP' : 'RELEASE TO SCOOP';
-    if (G.view === 'ar') return touch ? 'DRAG TO STEER • HOLD ON NET TO DIP' : 'POINT TO STEER • HOLD CLICK TO DIP';
-    return touch ? 'DRAG TO AIM • HOLD STILL TO DIP' : 'MOVE MOUSE • HOLD CLICK TO DIP';
+    if (ready) return touch ? say('LET GO NOW!', '快放開！') : say('RELEASE NOW!', '快放開！');
+    if (canDeep) return touch ? say('KEEP HOLDING = DEEPER • LET GO = SCOOP', '一直按住：沉得更深 • 放開：撈起') : say('KEEP HOLDING = DEEPER • RELEASE = SCOOP', '一直按住：沉得更深 • 放開：撈起');
+    if (P.state === 'under' || P.state === 'dipping') return touch ? say('LET GO TO SCOOP', '放開就撈起') : say('RELEASE TO SCOOP', '放開就撈起');
+    if (G.view === 'ar') return touch ? say('DRAG TO STEER • HOLD ON NET TO DIP', '拖曳：移動網子 • 按住網子：入水') : say('POINT TO STEER • HOLD CLICK TO DIP', '游標：移動網子 • 按住左鍵：入水');
+    return touch ? say('DRAG TO AIM • HOLD STILL TO DIP', '拖曳：瞄準 • 按住不動：入水') : say('MOVE MOUSE • HOLD CLICK TO DIP', '移動滑鼠 • 按住左鍵：入水');
   },
   drawHint() {
     const W = this.W, H = this.H, ch = this.capH('D');
@@ -619,7 +751,7 @@ const UI = {
     const P = G.poi, call = P && (P.state === 'aim' || P.state === 'zoomOut' || (P.state === 'under' && G.catchList.length > 0)) && Math.floor(this.blink * 4) % 2 === 0;   // pulse calls to action
     lines.forEach((l, i) => this.text(l, W / 2, y0 + 2 + i * (ch + 3), 'D', call ? K.YELLOW : K.CREAM, 'c'));
     if (G.mode === 'pointer') {
-      const lbl = Env.touch ? 'TOUCH MODE' : 'SIM MOTION TEST', tw = this.tw(lbl, 'D');
+      const lbl = Env.touch ? say('TOUCH MODE', '觸控模式') : say('SIM MOTION TEST', '模擬體感測試'), tw = this.tw(lbl, 'D');
       this.rect(2, y0 - ch - 8, tw + 6, ch + 5, K.INK); this.frame(2, y0 - ch - 8, tw + 6, ch + 5, K.AMBER);
       this.text(lbl, 5, y0 - ch - 6, 'D', K.AMBER, 'l', null);
     }
@@ -641,38 +773,38 @@ const UI = {
     const px = 5, pw = W - 10, py = 22, ph = H - 44;
     this.rect(px, py, pw, ph, K.NIGHT); this.frame(px, py, pw, ph, K.AMBER); this.frame(px + 2, py + 2, pw - 4, ph - 4, K.BROWN);
     let y = py + 8;
-    this.text('RESULT', W / 2, y, 'T1', K.YELLOW, 'c'); y += 14;
+    this.text(say('RESULT', '成績'), W / 2, y, 'T1', K.YELLOW, 'c'); y += I18N.zh ? 15 : 14;
     this.text(String(G.score).padStart(6, '0'), W / 2, y, 'T2', K.CREAM, 'c'); y += 20;
-    if (G.newBest && Math.floor(this.blink * 3) % 2 === 0) this.text('NEW BEST!', W / 2, y - 2, 'D', K.LGREEN, 'c');
+    if (G.newBest && Math.floor(this.blink * 3) % 2 === 0) this.text(say('NEW BEST!', '新紀錄！'), W / 2, y - 2, 'D', K.LGREEN, 'c');
     y += ch + 4;
     const title = G.title || TITLES[0];
     this.rect(px + 6, y - 3, pw - 12, 1, K.BROWN);
-    const tl = this.tw('★ ' + title.en + ' ★', 'D') <= pw - 10 ? '★ ' + title.en + ' ★' : title.en;
+    const tn = say(title.en, title.zh), tl = this.tw('★ ' + tn + ' ★', 'D') <= pw - 10 ? '★ ' + tn + ' ★' : tn;
     for (const s of this.wrap(tl, 'D', pw - 10)) { this.text(s, W / 2, y + 2, 'D', K.GOLD, 'c'); y += ch + 4; }
     y += 6;
-    this.text('CATCH LOG', px + 7, y, 'D', K.MAUVE); y += ch + 5;
+    this.text(say('CATCH LOG', '漁獲紀錄'), px + 7, y, 'D', K.MAUVE); y += ch + 5;
     for (let i = 0; i < 4; i++) {
       const sp = SPECIES[i], n = G.caught[i];
       const ic = n ? this.sprites.icon[i] : this.sprites.iconDim[i];
       g.drawImage(ic, px + 6, y - 2);
-      this.text(n ? sp.name : '???', px + 6 + ic.width + 4, y, 'D', n ? (sp.rare ? K.GOLD : K.CREAM) : K.PLUM);
+      this.text(n ? say(sp.name, sp.zh) : '???', px + 6 + ic.width + 4, y, 'D', n ? (sp.rare ? K.GOLD : K.CREAM) : K.PLUM);
       this.text(n ? 'x' + n : '-', W - px - 8, y, 'D', n ? K.LORANGE : K.PLUM, 'r');
       y += Math.max(ic.height, ch) + 4;
     }
     y += 2;
     this.rect(px + 6, y, pw - 12, 1, K.BROWN); y += 5;
-    this.text('BEST COMBO', px + 7, y, 'D', K.MAUVE); this.text(G.bestCombo > 1 ? 'x' + G.bestCombo : '-', W - px - 8, y, 'D', K.CREAM, 'r'); y += ch + 4;
-    this.text('SCOOPS', px + 7, y, 'D', K.MAUVE); this.text(String(G.stats.scoops), W - px - 8, y, 'D', K.CREAM, 'r'); y += ch + 4;
-    this.text('HI-SCORE', px + 7, y, 'D', K.MAUVE); this.text(String(G.best).padStart(6, '0'), W - px - 8, y, 'D', K.YELLOW, 'r');
+    this.text(say('BEST COMBO', '最多連撈'), px + 7, y, 'D', K.MAUVE); this.text(G.bestCombo > 1 ? 'x' + G.bestCombo : '-', W - px - 8, y, 'D', K.CREAM, 'r'); y += ch + 4;
+    this.text(say('SCOOPS', '撈網次數'), px + 7, y, 'D', K.MAUVE); this.text(String(G.stats.scoops), W - px - 8, y, 'D', K.CREAM, 'r'); y += ch + 4;
+    this.text(say('HI-SCORE', '最高分'), px + 7, y, 'D', K.MAUVE); this.text(String(G.best).padStart(6, '0'), W - px - 8, y, 'D', K.YELLOW, 'r');
     const bw = 92, bh = 18, byB = py + ph - bh - 8;
     if (!this.tip) this.tip = pick(G.view === 'ar' ? TIPS.concat(TIPS_AR) : TIPS);
-    const tipLines = this.wrap(this.tip, 'D', pw - 14);
+    const tipLines = this.wrap(say(this.tip[0], this.tip[1]), 'D', pw - 14);
     let ty = byB - 8 - (tipLines.length + 1) * (ch + 4);
     if (ty > y + ch + 4) {
-      this.text('TIP', px + 7, ty, 'D', K.AMBER); ty += ch + 4;
+      this.text(say('TIP', '小訣竅'), px + 7, ty, 'D', K.AMBER); ty += ch + 4;
       for (const s of tipLines) { this.text(s, px + 7, ty, 'D', K.LGREY); ty += ch + 4; }
     }
-    this.button('again', W / 2 - bw / 2, byB, bw, bh, 'PLAY AGAIN', 'T1', K.ORANGE, K.CREAM);
+    this.button('again', W / 2 - bw / 2, byB, bw, bh, say('PLAY AGAIN', '再玩一次'), 'T1', K.ORANGE, K.CREAM);
   },
   drawError() {
     const W = this.W, H = this.H;

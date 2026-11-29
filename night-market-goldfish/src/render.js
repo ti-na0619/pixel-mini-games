@@ -209,7 +209,7 @@ void main(){
   float mN = max(max(texture(u_under, px + vec2(tx.x, 0.0)).a, texture(u_under, px - vec2(tx.x, 0.0)).a),
                  max(texture(u_under, px + vec2(0.0, tx.y)).a, texture(u_under, px - vec2(0.0, tx.y)).a));
   vec3 under = U.rgb;
-  if (U.a < 0.3 && mN > 0.3) under = mix(under, vec3(0.03, 0.05, 0.15), 0.8);   // 1px outline around fish & poi
+  if (U.a < 0.3 && mN > 0.3) under = mix(under, vec3(0.03, 0.05, 0.15), 0.8);   // 1px outline around the poi (fish mask 0.2: none)
   // ---- absorption / in-scatter along the refracted path (clear water, deeper = bluer)
   float path = length(H - P);
   vec3 T = exp(-vec3(1.25, 0.55, 0.28) * path);
@@ -933,7 +933,7 @@ class Renderer {
     gl.clearColor(0.10, 0.42, 0.80, 0.0); gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT);
     this.blendOff();
     this.drawTarp(1);
-    this.drawFish(1, 1.0);
+    this.drawFish(1, 0.2);      // mask < 0.3: no dark edge around fish (it read as a black frame on deep ones)
     this.drawPoi(1, 0.6);
     this.drawHose(1);
     this.drawPoints(0, this.ptsUnder, 1, false);
@@ -952,7 +952,7 @@ class Renderer {
     gl.uniform1f(u.u_cell || null, POOL.W / RIP_NX); gl.uniform1f(u.u_slope || null, 2.6);
     gl.bindVertexArray(this.vWater.vao); gl.drawArrays(gl.TRIANGLES, 0, 6);
     this.drawHose(-1);
-    this.drawFish(-1, 0.25);
+    this.drawFish(-1, 0.0);     // fish out of the water (in the net) get no ink outline either
     this.drawPoi(-1, 0.5);
     // bulbs + cables
     u = this.use(this.P.mesh, 0);

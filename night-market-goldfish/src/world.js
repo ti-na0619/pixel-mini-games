@@ -48,10 +48,10 @@ for (const p of HOSE_PTS) if (p[1] < -0.15) HOSE_FLOOR.push(p[0] - POOL.x0, p[2]
 
 /* ---------------------------- species ---------------------------- */
 const SPECIES = [
-  { id: 0, key: 'kingyo', name: 'KINGYO', desc: 'RED GOLDFISH', len: 0.076, cruise: 0.065, max: 0.22, turn: 5.2, skit: 1.0, agility: 1.0, weight: 1.0, pts: 100 },
-  { id: 1, key: 'ryukin', name: 'RYUKIN', desc: 'RED & WHITE FANTAIL', len: 0.088, cruise: 0.045, max: 0.15, turn: 3.6, skit: 0.85, agility: 0.7, weight: 1.6, pts: 200 },
-  { id: 2, key: 'demekin', name: 'DEMEKIN', desc: 'BLACK MOOR', len: 0.082, cruise: 0.040, max: 0.13, turn: 3.2, skit: 0.7, agility: 0.6, weight: 1.4, pts: 300 },
-  { id: 3, key: 'koi', name: 'GOLD KOI', desc: 'RARE GOLDEN CARP', len: 0.150, cruise: 0.050, max: 0.17, turn: 2.3, skit: 1.25, agility: 0.8, weight: 5.2, pts: 500, rare: true },
+  { id: 0, key: 'kingyo', name: 'KINGYO', zh: '小金魚', desc: 'RED GOLDFISH', len: 0.076, cruise: 0.065, max: 0.22, turn: 5.2, skit: 1.0, agility: 1.0, weight: 1.0, pts: 100 },
+  { id: 1, key: 'ryukin', name: 'RYUKIN', zh: '琉金', desc: 'RED & WHITE FANTAIL', len: 0.088, cruise: 0.045, max: 0.15, turn: 3.6, skit: 0.85, agility: 0.7, weight: 1.6, pts: 200 },
+  { id: 2, key: 'demekin', name: 'DEMEKIN', zh: '黑龍睛', desc: 'BLACK MOOR', len: 0.082, cruise: 0.040, max: 0.13, turn: 3.2, skit: 0.7, agility: 0.6, weight: 1.4, pts: 300 },
+  { id: 3, key: 'koi', name: 'GOLD KOI', zh: '黃金錦鯉', desc: 'RARE GOLDEN CARP', len: 0.150, cruise: 0.050, max: 0.17, turn: 2.3, skit: 1.25, agility: 0.8, weight: 5.2, pts: 500, rare: true },
 ];
 
 /* ------------------------- ripple simulation ------------------------- */
@@ -352,10 +352,10 @@ const G = {
     if (this.state === 'play') {
       // auto-switch input source if real sensor data shows up (or disappears)
       if (this.mode === 'pointer' && Sensors.live() && Sensors.oriCount > 20 && !this.touchChosen) {
-        this.mode = 'motion'; Sensors.calibrate(); this.toast('GYRO ON! TILT TO MOVE', K.LGREEN);
+        this.mode = 'motion'; Sensors.calibrate(); this.toast(say('GYRO ON! TILT TO MOVE', '陀螺儀開啟！傾斜來移動'), K.LGREEN);
       } else if (this.mode === 'motion' && !Sensors.live()) {
         this.motionSwitchT += dt;
-        if (this.motionSwitchT > 2) { this.mode = 'pointer'; this.toast(Env.touch ? 'GYRO LOST · TOUCH MODE' : 'NO SENSOR · MOUSE MODE', K.AMBER); }
+        if (this.motionSwitchT > 2) { this.mode = 'pointer'; this.toast(Env.touch ? say('GYRO LOST · TOUCH MODE', '陀螺儀斷線，改用觸控') : say('NO SENSOR · MOUSE MODE', '沒有感應器，改用滑鼠'), K.AMBER); }
       } else this.motionSwitchT = 0;
       this.restockT -= dt;
       const swimming = this.fish.filter((f) => f.state === 'swim').length;
@@ -376,7 +376,7 @@ const G = {
     this.ripples.ring(side * (POOL.W / 2 - 0.05), z, 0.035, -0.004);
     for (let i = 0; i < 14; i++) this.parts.drop(side * (POOL.W / 2 - 0.05) + rnd(-0.02, 0.02), 0.01, z + rnd(-0.03, 0.03), rnd(-0.2, 0.2) - side * 0.2, rnd(0.4, 1.0), rnd(-0.2, 0.2));
     Sfx.splash(0.6);
-    this.toast('+ FRESH FISH!', K.CYAN, 1.2);
+    this.toast(say('+ FRESH FISH!', '補充新魚！'), K.CYAN, 1.2);
   },
   startGame() {
     // called from the START tap (user gesture): audio + permission must be requested synchronously here
@@ -422,12 +422,12 @@ const G = {
   finishCalibration() {
     if (!Sensors.live()) { this.calib = { phase: Env.touch ? 'blocked' : 'wait', t: 0 }; if (!Env.touch) this.useTouchMode(); return; }
     this.mode = 'motion'; Sensors.calibrate(); Sfx.beep(true);
-    this.toast('LEVEL SET! GO!', K.LGREEN, 1.3);
+    this.toast(say('LEVEL SET! GO!', '水平設定好了！開始！'), K.LGREEN, 1.3);
     this.startRound();
   },
   useTouchMode() {
     this.mode = 'pointer'; this.touchChosen = Env.touch; Sfx.beep(true);
-    this.toast(Env.touch ? 'TOUCH MODE: DRAG TO AIM' : 'DESKTOP · SIM MOTION MODE', K.AMBER, 2.2);
+    this.toast(Env.touch ? say('TOUCH MODE: DRAG TO AIM', '觸控模式：拖曳瞄準') : say('DESKTOP · SIM MOTION MODE', '電腦：模擬體感模式'), K.AMBER, 2.2);
     this.startRound();
   },
   resetRound() {
@@ -437,7 +437,7 @@ const G = {
     if (swimming.length < 34) for (let i = swimming.length; i < 38; i++) this.addFish(Math.random() < 0.05 ? 3 : Math.random() < 0.2 ? 1 : Math.random() < 0.15 ? 2 : 0);
   },
   startRound() {
-    this.poi = new Poi(0, 0.0, 0.42);
+    this.poi = new Poi(0, 0.0, 0.42); this.lastSpot = null;
     if (this.view === 'ar') this.poiState(this.poi, 'aim');
     this.setState('play');
     Sfx.swoosh();
@@ -455,6 +455,15 @@ const G = {
     Sfx.swoosh();
     return true;
   },
+  /* AR overview: back into the spot the player was last working (the big ZOOM IN button) */
+  zoomBackIn() {
+    const P = this.poi;
+    if (this.view !== 'ar' || this.state !== 'play' || !P || P.state !== 'aim' || P.t < 0.12 || !this.lastSpot) return false;
+    const m = POI_R * 0.95;
+    P.aim = [clamp(this.lastSpot[0], POOL.x0 + m, POOL.x1 - m), clamp(this.lastSpot[1], POOL.z0 + m, POOL.z1 - m)];
+    this.poiState(P, 'zoomIn'); Sfx.swoosh();
+    return true;
+  },
   zoomOut() {
     const P = this.poi;
     if (this.view !== 'ar' || this.state !== 'play' || !P || P.state !== 'hover') return false;
@@ -462,8 +471,8 @@ const G = {
     return true;
   },
   recenter() {
-    if (this.mode === 'motion') { Sensors.calibrate(); this.toast('RE-CENTERED', K.LGREEN, 1.0); Sfx.beep(true); }
-    else { this.toast(Env.touch ? 'TOUCH MODE: NO GYRO' : 'SIM MODE: NO GYRO', K.AMBER, 1.0); Sfx.click(); }
+    if (this.mode === 'motion') { Sensors.calibrate(); this.toast(say('RE-CENTERED', '已校正水平'), K.LGREEN, 1.0); Sfx.beep(true); }
+    else { this.toast(Env.touch ? say('TOUCH MODE: NO GYRO', '觸控模式：沒有陀螺儀') : say('SIM MODE: NO GYRO', '模擬模式：沒有陀螺儀'), K.AMBER, 1.0); Sfx.click(); }
   },
   nextPoi() {
     this.netsUsed++;
@@ -471,7 +480,7 @@ const G = {
     const P = this.poi;
     this.poi = new Poi(this.netsUsed, clamp(P ? P.homeX : 0, -0.25, 0.25), clamp(P ? P.homeZ : 0.4, -0.4, 0.5));
     if (this.view === 'ar') this.poiState(this.poi, 'aim');
-    this.toast('NEW POI! ' + (NETS - this.netsUsed) + ' LEFT', K.CREAM, 1.5);
+    this.toast(say('NEW POI! ' + (NETS - this.netsUsed) + ' LEFT', '換新紙網！還剩 ' + (NETS - this.netsUsed) + ' 支'), K.CREAM, 1.5);
     Sfx.swoosh();
   },
   endGame() {
@@ -636,7 +645,7 @@ const G = {
   poiState(P, s) {
     const prev = P.state; P.state = s; P.t = 0;
     if (s === 'dipping') { P.dipFrom = P.y; P.entered = false; P.under = 0; Sensors.clearGestures(); }
-    if (s === 'under') { P.under = 0; }
+    if (s === 'under') { P.under = 0; P.deep = 0; }
     if (s === 'lift') { P.liftFrom = P.y; P.exited = false; }
     if (s === 'transfer') {
       P.tfFrom = [P.x, P.y, P.z]; P.dumped = false; P.tfTo = null;
@@ -649,10 +658,10 @@ const G = {
       }
     }
     if (s === 'return') { P.retFrom = [P.x, P.y, P.z, P.roll, P.pitch]; if (prev === 'lift') { P.homeX = P.x; P.homeZ = P.z; } }
-    if (s === 'hover') { P.steady = 0; P.armed = false; Sensors.clearGestures(); }
+    if (s === 'hover') Sensors.clearGestures();
     if (s === 'aim' || s === 'zoomIn' || s === 'zoomOut') { P.vx = 0; P.vz = 0; P.speed = 0; P.touchHold = 0; Sensors.clearGestures(); }
     if (s === 'zoomIn') P.from = [P.x, P.y, P.z];
-    if (s === 'zoomOut') { P.from = [P.x, P.y, P.z, P.roll, P.pitch]; P.cu0 = this.cu; }
+    if (s === 'zoomOut') { P.from = [P.x, P.y, P.z, P.roll, P.pitch]; P.cu0 = this.cu; this.lastSpot = prev === 'hover' ? [P.x, P.z] : [P.homeX, P.homeZ]; }
   },
   updatePoi(P, dt) {
     P.t += dt;
@@ -671,7 +680,7 @@ const G = {
         const k = clamp(P.t / AR.zin, 0, 1);
         P.pitch = lerp(-0.35, 0, easeOut(k)); P.roll = 0;
         Sensors.takeGesture('lift'); Sensors.takeGesture('press');
-        if (k >= 1) { P.x = P.aim[0]; P.z = P.aim[1]; P.y = HOVER_Y; P.homeX = P.x; P.homeZ = P.z; this.poiState(P, 'hover'); }
+        if (k >= 1) { P.x = P.aim[0]; P.z = P.aim[1]; P.y = HOVER_Y; P.homeX = P.x; P.homeZ = P.z; this.lastSpot = [P.x, P.z]; this.poiState(P, 'hover'); }
         break;
       }
       case 'zoomOut': {
@@ -695,15 +704,8 @@ const G = {
         P.strain = damp(P.strain, 0, 4, dt);
         if (!playing) break;
         let dip = false;
-        if (this.mode === 'motion') {
-          if (Sensors.takeGesture('press')) { dip = true; P.via = 'motion'; }
-          // "keep it level near the water" dips the net, but only once the player has steered this
-          // hover — otherwise holding still for calibration would drop the net in by itself
-          if (P.speed > 0.07) P.armed = true;
-          if (!c.active && P.speed < 0.05 && !Keys.active()) P.steady += dt; else P.steady = 0;
-          // the HUD draws a ring that fills while this counts up, so the dip never comes as a surprise
-          if (TUNE.holdDip > 0 && P.armed && P.steady > TUNE.holdDip) { dip = true; P.via = 'motion'; }
-        }
+        // motion: only a push dips the net (holding still never does - the player decides when it goes in)
+        if (this.mode === 'motion' && Sensors.takeGesture('press')) { dip = true; P.via = 'motion'; }
         if (this.mode === 'pointer' && Pointer.down) {
           if (Pointer.type !== 'touch') { dip = true; P.via = 'pointer'; }
           else {
@@ -729,7 +731,16 @@ const G = {
       case 'under': {
         const c = this.control(P); this.movePoi(P, c, 3.2, dt);
         P.under += dt;
-        P.y = damp(P.y, lerp(LURK_Y, DEEP_Y, clamp(P.under / 3.5, 0, 1)), 1.6, dt);
+        // deeper on purpose: push down again (motion) or keep holding (touch / mouse / Space). Fish deeper
+        // than the net can't be scooped, so this reaches them - at a price: the paper soaks faster down
+        // there, and lifting through all that water loads it more (risk for reach, Sakurai #001)
+        const press = Sensors.takeGesture('press');
+        if (!P.deep && TUNE.deepDip > 0 && playing) {
+          const held = (P.via === 'pointer' && Pointer.down) || (P.via === 'key' && Keys.down.Space);
+          if ((press && this.mode === 'motion' && P.under > 0.3) || (held && P.under > 1.1)) this.sinkDeeper(P);
+        }
+        const deepY = -Math.max(TUNE.deepDip, 4) / 100;
+        P.y = P.deep ? damp(P.y, deepY, 6, dt) : damp(P.y, lerp(LURK_Y, DEEP_Y, clamp(P.under / 3.5, 0, 1)), 1.6, dt);
         P.pitch = damp(P.pitch, -P.vz * 1.3, 5, dt); P.roll = damp(P.roll, P.vx * 1.3, 5, dt);
         this.soakAndDrag(P, dt);
         if (P.D <= 0) { this.breakPoi(P, 'drag'); break; }
@@ -740,7 +751,6 @@ const G = {
           if (P.via === 'pointer' && !Pointer.down) scoop = 6;
           if (P.via === 'key' && !Keys.down.Space) scoop = 6;
         }
-        Sensors.takeGesture('press');
         if (scoop !== null && playing) this.beginScoop(P, scoop);
         break;
       }
@@ -784,7 +794,7 @@ const G = {
         P.y = damp(P.y, Math.max(P.y, HOVER_Y + 0.03), 2.5, dt);
         P.pitch = damp(P.pitch, 0.15, 3, dt); P.roll = damp(P.roll, 0.2, 3, dt);
         P.speed = 0; P.vx = 0; P.vz = 0;
-        if (P.t > 1.0) { P.state = 'leave'; P.t = 0; P.leaveFrom = [P.x, P.y, P.z]; P.cu0 = this.cu; }
+        if (P.t > 1.0) { P.state = 'leave'; P.t = 0; P.leaveFrom = [P.x, P.y, P.z]; P.cu0 = this.cu; if (this.view === 'ar') this.lastSpot = [P.x, P.z]; }
         break;
       }
       case 'leave': {
@@ -820,7 +830,7 @@ const G = {
     }
   },
   soakAndDrag(P, dt) {
-    P.wet = Math.min(1, P.wet + dt / 5.5);
+    P.wet = Math.min(1, P.wet + dt / 5.5 * (P.deep ? 1.6 : 1));
     const over = Math.max(0, P.speed - 0.075);
     P.strain = damp(P.strain, clamp(over / 0.15, 0, 1.5), 8, dt);
     P.D -= (0.006 * (0.5 + P.wet) + over * over * 5.5 * (1 + 1.2 * P.wet)) * dt;
@@ -835,6 +845,19 @@ const G = {
     this.startle(P.x, P.z, 0.14 + s * 0.5, 0.15 + s * 4);
     Sfx.dip(0.6 + s * 3);
   },
+  sinkDeeper(P) {
+    P.deep = 1;
+    P.D -= 0.015;                                   // the plunge itself costs the paper a little
+    for (let i = 0; i < 12 && this.bubbles.b.length < 170; i++) {   // air squeezed out of the paper rises
+      const a = rnd(0, TAU), r = POI_R * rnd(0.15, 0.95);
+      this.bubbles.b.push({ x: P.x + Math.cos(a) * r, y: P.y + rnd(0, 0.01), z: P.z + Math.sin(a) * r, vy: rnd(0.03, 0.09), r: rnd(0.002, 0.0045), ph: rnd(0, TAU), w: rnd(4, 9) });
+    }
+    this.ripples.ring(P.x, P.z, POI_R * 0.8, -0.0012);
+    const s = this.project(P.x, 0, P.z);
+    this.floater(say('DEEPER!', '沉到深處！'), s[0] - 24, s[1] - 34, K.CYAN);
+    Sfx.dip(0.3); Sfx.gurgle(4);
+    try { if (navigator.vibrate) navigator.vibrate(12); } catch (e) { /* ignore */ }
+  },
   beginScoop(P, mag) {
     const caught = [];
     const cy = Math.cos(P.yaw), sy = Math.sin(P.yaw);
@@ -842,7 +865,8 @@ const G = {
       if (f.state !== 'swim') continue;
       const dx = f.x - P.x, dz = f.z - P.z, d = Math.hypot(dx, dz);
       if (d < POI_R * 0.92 && f.y > P.y - 0.015 && f.y < 0) {
-        const esc = (f.fear > 0.6 ? 0.35 : 0.05) * f.s.agility * (d / POI_R);
+        const head = clamp((f.y - P.y - 0.03) / 0.06, 0, 1.2);   // far above a deep net: more time to dart off
+        const esc = (f.fear > 0.6 ? 0.35 : 0.05) * f.s.agility * (d / POI_R) * (1 + head);
         if (Math.random() < esc) { f.fear = 1.3; f.fx = dx / (d + 1e-3); f.fz = dz / (d + 1e-3); continue; }
         caught.push(f);
       }
@@ -874,12 +898,13 @@ const G = {
     Sfx.splash(1 + 0.25 * P.caught.length);
     const weight = P.caught.reduce((a, f) => a + f.s.weight, 0);
     const jerk = Math.max(0, P.liftMag - 9) * 0.012;      // a violent yank strains the paper; a brisk, smooth lift is best
-    const load = weight * 0.065 + 0.035 + P.wet * 0.045 + jerk + P.speed * 0.25;
+    const deepLoad = Math.max(0, LURK_Y - 0.01 - P.liftFrom) * 0.9;   // lifting through more water
+    const load = weight * 0.065 + 0.035 + P.wet * 0.045 + jerk + P.speed * 0.25 + deepLoad;
     const cap = Math.max(0, P.D) * (1 - 0.45 * P.wet) * 0.95;
     P.lastLoad = load; P.lastCap = cap;
     if (load > cap) { this.breakPoi(P, P.caught.length ? 'load' : 'soft'); return; }
     P.D = Math.max(0.015, P.D - load * 0.42);
-    if (!P.caught.length) { this.stats.empty++; this.toast(pick(['MISSED!', 'EMPTY...', 'SO CLOSE!']), K.GREY, 0.9); Sfx.miss(); return; }
+    if (!P.caught.length) { this.stats.empty++; this.toast(pick(I18N.zh ? ['沒撈到！', '空網…', '差一點！'] : ['MISSED!', 'EMPTY...', 'SO CLOSE!']), K.GREY, 0.9); Sfx.miss(); return; }
     // a catch: freeze on the moment the fish clear the water, then let it linger in slow motion
     const rare = P.caught.some((f) => f.s.rare), nc = P.caught.length;
     this.impact(rare ? 0.15 : 0.06 + 0.02 * (nc - 1), rare ? [1.0, 0.86, 0.32] : [1, 1, 1], rare ? 0.6 : 0.42, rare ? [25, 40, 35] : 18);
@@ -895,7 +920,7 @@ const G = {
     P.caught = [];
     this.startle(P.x, P.z, 0.25, 0.8);
     if (P.y < 0.03) { this.ripples.ring(P.x, P.z, POI_R * 0.6, -0.0035); for (let i = 0; i < 18; i++) this.parts.drop(P.x + rnd(-0.05, 0.05), 0.01, P.z + rnd(-0.05, 0.05), rnd(-0.3, 0.3), rnd(0.3, 0.9), rnd(-0.3, 0.3)); }
-    this.toast(heavy ? 'TOO HEAVY! POI TORE!' : why === 'drag' ? 'TOO FAST! POI TORE!' : 'POI BROKE!', K.RED, 1.5);
+    this.toast(heavy ? say('TOO HEAVY! POI TORE!', '太重了！紙網破了！') : why === 'drag' ? say('TOO FAST! POI TORE!', '太快了！紙網破了！') : say('POI BROKE!', '紙網破了！'), K.RED, 1.5);
   },
   dumpFish(P) {
     const n = P.caught.length;
@@ -1014,12 +1039,12 @@ const G = {
         this.bowlFish.push({ sp: f.sp, x: rnd(-8, 8), y: rnd(-2, 2), a: rnd(0, TAU), v: rnd(4, 8), t: rnd(0, 9), seed: f.seed });
         this.caught[f.sp]++; this.total++; this.score += sp.pts;
         for (let k = 0; k < 10; k++) this.bowlDrops.push({ x: bc[0] + rnd(-5, 5), y: bc[1] - 1, vx: rnd(-28, 28), vy: rnd(-60, -25), t: 0 });
-        this.floater(sp.rare ? '+' + sp.pts + ' RARE!' : '+' + sp.pts, 4, bc[1] + 30 + (this.floaters.length % 3) * 10, sp.rare ? K.GOLD : K.LORANGE, !!sp.rare);
+        this.floater(sp.rare ? '+' + sp.pts + say(' RARE!', ' 稀有！') : '+' + sp.pts, 4, bc[1] + 30 + (this.floaters.length % 3) * 10, sp.rare ? K.GOLD : K.LORANGE, !!sp.rare);
         Sfx.success(!!sp.rare);
         if (f.last && f.combo > 1) {
           const bonus = (f.combo - 1) * 100;
           this.score += bonus; this.bestCombo = Math.max(this.bestCombo, f.combo);
-          this.floater((f.combo === 2 ? 'DOUBLE!' : f.combo === 3 ? 'TRIPLE!' : f.combo + 'X COMBO!') + ' +' + bonus, 4, bc[1] + 60, K.CYAN, true, 0.25);
+          this.floater((f.combo === 2 ? say('DOUBLE!', '雙撈！') : f.combo === 3 ? say('TRIPLE!', '三連撈！') : say(f.combo + 'X COMBO!', f.combo + ' 連撈！')) + ' +' + bonus, 4, bc[1] + 60, K.CYAN, true, 0.25);
         }
       }
     }

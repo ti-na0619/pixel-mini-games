@@ -5,7 +5,7 @@
   const glc = document.getElementById('gl'), uic = document.getElementById('ui');
   UI.init(uic);
   let R = null;
-  try { R = new Renderer(glc); } catch (e) { UI.err = 'WEBGL2 IS NOT AVAILABLE ON THIS BROWSER. TRY A RECENT CHROME / SAFARI / FIREFOX.'; console.warn(e); }
+  try { R = new Renderer(glc); } catch (e) { UI.err = say('WEBGL2 IS NOT AVAILABLE ON THIS BROWSER. TRY A RECENT CHROME / SAFARI / FIREFOX.', '這個瀏覽器不支援 WebGL2，請改用新版的 Chrome、Safari 或 Firefox。'); console.warn(e); }
   G.init();
 
   /* ---- pixel-perfect layout: integer device-pixel scale, ~340-360 rows tall ---- */
@@ -83,8 +83,9 @@
       const m = Pointer.inside && Pointer.type === 'mouse' && Pointer.sx >= 0;
       if (G.pickAim(m ? Pointer.sx : G.W * 0.5, m ? Pointer.sy : G.H * 0.45) && m) { Pointer.lock = 'move'; Pointer.lockAt = [Pointer.sx, Pointer.sy]; }
     }
-    if (e.code === 'KeyZ' || e.code === 'Escape') G.zoomOut();
+    if (e.code === 'KeyZ' || e.code === 'Escape') { if (!G.zoomOut() && e.code === 'KeyZ') G.zoomBackIn(); }
     if (e.code === 'KeyV' && G.state === 'title') UI.action('view');
+    if (e.code === 'KeyL' && G.state === 'title') UI.action('lang');
     if (e.code === 'KeyM') UI.action('mute');
     if (e.code === 'KeyR') G.recenter();
   });
@@ -96,7 +97,7 @@
     else if (!Sfx.muted) Sfx.ctx.resume().catch(() => {});
   });
   if (R) {
-    glc.addEventListener('webglcontextlost', (e) => { e.preventDefault(); UI.err = 'GRAPHICS CONTEXT LOST - TAP TO RELOAD'; uic.addEventListener('click', () => location.reload(), { once: true }); });
+    glc.addEventListener('webglcontextlost', (e) => { e.preventDefault(); UI.err = say('GRAPHICS CONTEXT LOST - TAP TO RELOAD', '畫面出錯了，點一下重新載入'); uic.addEventListener('click', () => location.reload(), { once: true }); });
   }
 
   /* ---- main loop ---- */
@@ -148,7 +149,7 @@ function setupTunePanel() {
     ['speedUnder', '網速・水中（m/s）', 0.05, 0.5, 0.01],
     ['dipPush', '下壓入水門檻（m/s²，越小越靈敏）', 0.8, 6, 0.1],
     ['scoopLift', '上抬撈起門檻（m/s²，越小越靈敏）', 1, 8, 0.1],
-    ['holdDip', '靜止自動入水（秒，0 = 關閉）', 0, 3, 0.1],
+    ['deepDip', '再壓一次沉到幾公分深（0 = 關閉）', 0, 17, 0.5],
   ];
   const css = document.createElement('style');
   css.textContent = `
