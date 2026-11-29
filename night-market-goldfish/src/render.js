@@ -367,6 +367,7 @@ void main(){
 const PAPER_FS = fsrc(`
 uniform float u_tear;
 uniform float u_wet;
+uniform float u_see;
 in vec3 v_w; in float v_r; flat in float v_thr; in vec2 v_l;
 out vec4 o;
 void main(){
@@ -381,7 +382,7 @@ void main(){
   float tone = nl > 0.86 ? 1.0 : (nl > 0.62 ? 0.84 : 0.68);
   float wl = clamp(u_wet * 1.9 - v_r * 1.05 + (hash12(floor(v_l * 9.0)) - 0.5) * 0.22, 0.0, 1.0);
   vec3 c = mix(vec3(0.99, 0.98, 0.95), vec3(0.72, 0.81, 0.90), wl) * tone * (0.70 + 0.22 * length(bulbLight(v_w, n)));
-  float a = mix(0.88, 0.46, wl);
+  float a = mix(mix(0.88, 0.62, u_see), 0.46, wl);    // close-up: thin washi you can line fish up through
   if (u_tear > 0.5) { c = vec3(0.96, 0.96, 0.97) * tone; a = 0.95; }   // limp, clumped torn scraps hanging on the frame
   o = vec4(c, a);
 }`);
@@ -734,6 +735,10 @@ class Renderer {
     boxGeom(pf, -0.13, -0.05, 1.0, 0.13, 0.06, 2.35, [1, 1, 1], 4);   // flat handle toward the player's hand
     this.poiFrameN = pf.length / 10;
     this.vPoiFrame = this.vao([{ data: new Float32Array(pf), stride: 10, attrs: [[0, 3, 0], [1, 3, 3], [2, 3, 6], [3, 1, 9]] }]);
+    // unit-length grip extension: in the AR close-up the handle keeps going off the screen corner (held in hand)
+    const pg = []; boxGeom(pg, -0.13, -0.05, 0, 0.13, 0.06, 1, [1, 1, 1], 4, ['py', 'ny', 'px', 'nx']);
+    this.poiGripN = pg.length / 10;
+    this.vPoiGrip = this.vao([{ data: new Float32Array(pg), stride: 10, attrs: [[0, 3, 0], [1, 3, 3], [2, 3, 6], [3, 1, 9]] }]);
     // poi paper
     const pp = [];
     for (const tr of PAPER.tris) for (const q of [tr.a, tr.b, tr.c]) pp.push(q[0], q[1], q[2], tr.thr);
@@ -845,14 +850,16 @@ class Renderer {
     for (const f of G.bubbles.foam) put(f.x, G.ripples.sample(f.x, f.z) + 0.003, f.z, f.r * 3.6, 0.95, 0.99, 1.0, 1);
     this.ptsAbove = n - this.ptsUnder;
     const g0 = n;
-    for (const b of BULBS) if (b.vis) { put(b.p[0], b.p[1], b.p[2], 0.42, 1.0, 0.70, 0.32, 3); put(b.p[0], b.p[1], b.p[2], 0.13, 1.0, 0.92, 0.62, 3); }
+    // bulbs that end up right next to the (low, AR close-up) camera fade out instead of blooming over the screen
+    for (const b of BULBS) b.nf = clamp((Math.hypot(b.p[0] - G.camPos[0], b.p[1] - G.camPos[1], b.p[2] - G.camPos[2]) - 0.22) / 0.22, 0, 1);
+    for (const b of BULBS) if (b.vis && b.nf > 0.02) { const f = b.nf; put(b.p[0], b.p[1], b.p[2], 0.42, f, 0.70 * f, 0.32 * f, 3); put(b.p[0], b.p[1], b.p[2], 0.13, f, 0.92 * f, 0.62 * f, 3); }
     this.ptsGlow = n - g0;
     this.ptsTotal = n;
     gl.bindBuffer(gl.ARRAY_BUFFER, this.vPts.bufs[0]);
     gl.bufferSubData(gl.ARRAY_BUFFER, 0, d, 0, n * 8);
     // cables
     const L = new Float32Array(36); let li = 0;
-    for (const b of BULBS) if (b.vis) { L.set([b.p[0], b.p[1] + 0.045, b.p[2], 0.05, 0.04, 0.06, b.p[0] + 0.02, 3.0, b.p[2] - 0.15, 0.05, 0.04, 0.06], li); li += 12; }
+    for (const b of BULBS) if (b.vis && b.nf > 0.5) { L.set([b.p[0], b.p[1] + 0.045, b.p[2], 0.05, 0.04, 0.06, b.p[0] + 0.02, 3.0, b.p[2] - 0.15, 0.05, 0.04, 0.06], li); li += 12; }
     this.lineN = li / 6;
     gl.bindBuffer(gl.ARRAY_BUFFER, this.vLines.bufs[0]); gl.bufferSubData(gl.ARRAY_BUFFER, 0, L, 0, li);
   }
@@ -885,10 +892,17 @@ class Renderer {
     const pink = P.idx % 2 === 1, tc = (i) => PAL[i];
     gl.uniform3fv(u.u_tintL || null, tc(pink ? 31 : 29)); gl.uniform3fv(u.u_tint || null, tc(pink ? 30 : 28)); gl.uniform3fv(u.u_tintD || null, tc(pink ? 22 : 27));
     gl.bindVertexArray(this.vPoiFrame.vao); gl.drawArrays(gl.TRIANGLES, 0, this.poiFrameN);
+    if (G.cu > 0.01) {
+      const len = 1.6 * G.cu, ez = poiDir(P, 0, 0, 1), o = 2.3 * POI_R, Mg = new Float32Array(M);
+      Mg[8] *= len; Mg[9] *= len; Mg[10] *= len;
+      Mg[12] = P.x + ez[0] * o; Mg[13] = P.y + ez[1] * o; Mg[14] = P.z + ez[2] * o;
+      gl.uniformMatrix4fv(u.u_model || null, false, Mg);
+      gl.bindVertexArray(this.vPoiGrip.vao); gl.drawArrays(gl.TRIANGLES, 0, this.poiGripN);
+    }
     u = this.use(this.P.paper, clip);
     gl.uniformMatrix4fv(u.u_model || null, false, M);
     gl.uniform1f(u.u_sag || null, P.sag); gl.uniform1f(u.u_flut || null, P.inWater ? P.strain : 0);
-    gl.uniform1f(u.u_tear || null, P.tear); gl.uniform1f(u.u_wet || null, P.wet);
+    gl.uniform1f(u.u_tear || null, P.tear); gl.uniform1f(u.u_wet || null, P.wet); gl.uniform1f(u.u_see || null, G.cu);
     this.blendOn(false);
     gl.bindVertexArray(this.vPaper.vao); gl.drawArrays(gl.TRIANGLES, 0, this.paperN);
     this.blendOff();
@@ -942,7 +956,7 @@ class Renderer {
     u = this.use(this.P.mesh, 0);
     gl.uniform1f(u.u_mask || null, 0.75); gl.uniform3f(u.u_tint || null, 1, 1, 1);
     gl.bindVertexArray(this.vBulb.vao);
-    for (const b of BULBS) if (b.vis) { const m = new Float32Array([1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, b.p[0], b.p[1], b.p[2], 1]); gl.uniformMatrix4fv(u.u_model || null, false, m); gl.drawArrays(gl.TRIANGLES, 0, this.bulbN); }
+    for (const b of BULBS) if (b.vis && b.nf > 0.5) { const m = new Float32Array([1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, b.p[0], b.p[1], b.p[2], 1]); gl.uniformMatrix4fv(u.u_model || null, false, m); gl.drawArrays(gl.TRIANGLES, 0, this.bulbN); }
     this.use(this.P.line, 0); gl.bindVertexArray(this.vLines.vao); gl.drawArrays(gl.LINES, 0, this.lineN);
     this.drawPoints(this.ptsUnder, this.ptsAbove, 0, false);
     gl.disable(gl.DEPTH_TEST);

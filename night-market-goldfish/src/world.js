@@ -17,6 +17,10 @@ const BULBS = [
 ];
 const CAM_POS = [0, 2.2, 0.75], CAM_TGT = [0, -0.10, -0.02];
 for (const b of BULBS) { b.p = b.p0.slice(); b.c = b.c0.slice(); }
+/* AR close-up rig: the camera hovers ~0.5 m over the water looking down at 62°, framed so the
+   poi always sits at the same screen spot (lower right, handle running off the corner) and the
+   world slides underneath it — like looking through a phone held over the pool.             */
+const AR = { el: 62 * Math.PI / 180, D: 0.60, w: 0.40, ax: 0.62, ay: 0.68, yaw: Math.atan2(0.55, 0.85), zin: 0.75, zout: 0.65, vmax: 0.34 };
 
 /* air hose: Catmull-Rom through control points (from the pump, over the rim, across the floor) */
 const HOSE_R = 0.0085;
@@ -249,7 +253,7 @@ const G = {
   ripples: null, parts: null, bubbles: null, toasts: [], floaters: [], flyers: [], bowlFish: [], bowlDrops: [],
   par: [0, 0], vp: null, ivp: null, camPos: [0, 1, 1], fov: 0.9, focal: 300, restockT: 8, permission: '',
   calibT: 0, beeps: 0, resultT: 0, calib: { phase: 'wait', t: 0 }, touchChosen: false, stats: { scoops: 0, empty: 0 }, lastHint: '', motionSwitchT: 0, newBest: false,
-  sprites: null,
+  sprites: null, view: 'ar', cu: 0, camX: [0, 0.3], closeFov: 1.2,
 
   init() {
     this.ripples = new Ripples(RIP_NX, RIP_NZ);
@@ -258,7 +262,12 @@ const G = {
     this.fish = [];
     this.populate();
     try { this.best = +(localStorage.getItem('nmgs_best') || 0) || 0; } catch (e) { this.best = 0; }
+    try { this.view = localStorage.getItem('nmgs_view') === 'classic' ? 'classic' : 'ar'; } catch (e) { this.view = 'ar'; }
     this.updateCamera(0.016);
+  },
+  toggleView() {
+    this.view = this.view === 'ar' ? 'classic' : 'ar';
+    try { localStorage.setItem('nmgs_view', this.view); } catch (e) { /* private mode */ }
   },
   populate() {
     const mix = [[0, 28], [1, 6], [2, 4], [3, 2]];
@@ -299,6 +308,7 @@ const G = {
     this.bubbles.update(dt, this);
     this.updateFlow(dtReal);
     this.updateCamera(dtReal);
+    if (this.poi && this.view === 'ar') this.placeFlyingPoi(this.poi);
     this.updatePointerWorld();
     this.updateUIData(dtReal);
     if (this.shake > 0) this.shake = Math.max(0, this.shake - dtReal);
@@ -406,8 +416,28 @@ const G = {
   },
   startRound() {
     this.poi = new Poi(0, 0.0, 0.42);
+    if (this.view === 'ar') this.poiState(this.poi, 'aim');
     this.setState('play');
     Sfx.swoosh();
+  },
+  /* AR view: a tap on the overview picks where to scoop; the camera then swoops down to it */
+  pickAim(sx, sy) {
+    const P = this.poi;
+    if (this.state !== 'play' || !P || P.state !== 'aim' || P.t < 0.12) return false;
+    const p = this.rayPlane(sx, sy, 0);
+    if (!p || p[0] < POOL.x0 - 0.12 || p[0] > POOL.x1 + 0.12 || p[2] < POOL.z0 - 0.12 || p[2] > POOL.z1 + 0.25) return false;
+    const m = POI_R * 0.95;
+    P.aim = [clamp(p[0], POOL.x0 + m, POOL.x1 - m), clamp(p[2], POOL.z0 + m, POOL.z1 - m)];
+    this.poiState(P, 'zoomIn');
+    for (let i = 0; i < 3; i++) this.parts.add({ k: 4, x: P.aim[0], y: 0, z: P.aim[1], s: 0.02 + i * 0.012, s0: 0.02 + i * 0.012, grow: 1.6, t: -i * 0.07, life: 0.45 });
+    Sfx.swoosh();
+    return true;
+  },
+  zoomOut() {
+    const P = this.poi;
+    if (this.view !== 'ar' || this.state !== 'play' || !P || P.state !== 'hover') return false;
+    this.poiState(P, 'zoomOut'); Sfx.swoosh();
+    return true;
   },
   recenter() {
     if (this.mode === 'motion') { Sensors.calibrate(); this.toast('RE-CENTERED', K.LGREEN, 1.0); Sfx.beep(true); }
@@ -418,6 +448,7 @@ const G = {
     if (this.netsUsed >= NETS) { this.poi = null; this.endGame(); return; }
     const P = this.poi;
     this.poi = new Poi(this.netsUsed, clamp(P ? P.homeX : 0, -0.25, 0.25), clamp(P ? P.homeZ : 0.4, -0.4, 0.5));
+    if (this.view === 'ar') this.poiState(this.poi, 'aim');
     this.toast('NEW POI! ' + (NETS - this.netsUsed) + ' LEFT', K.CREAM, 1.5);
     Sfx.swoosh();
   },
@@ -552,13 +583,19 @@ const G = {
 
   /* ---------------- poi control & physics ---------------- */
   control(P) {
-    const under = P.state === 'under' || P.state === 'dipping';
-    const vmax = under ? 0.24 : 0.42;
+    const under = P.state === 'under' || P.state === 'dipping', close = this.cu > 0.5;
+    const vmax = under ? 0.24 : close ? AR.vmax : 0.42;
     let vx = 0, vz = 0, active = false;
     if (this.mode === 'motion' && Sensors.calibrated) { const t = Sensors.tilt(); vx = t.x * vmax; vz = t.z * vmax; active = t.mag > 0.03; }
     if (Keys.active()) { vx = Keys.tx * vmax; vz = Keys.tz * vmax; active = true; }
-    if (this.mode === 'pointer' && Pointer.world && Pointer.inside && !Keys.active()) {
-      vx = (Pointer.world[0] - P.x) * 6.5; vz = (Pointer.world[2] - P.z) * 6.5;
+    if (this.mode === 'pointer' && Pointer.world && Pointer.inside && !Pointer.lock && !Keys.active()) {
+      let ex = Pointer.world[0] - P.x, ez = Pointer.world[2] - P.z;
+      if (close) {
+        // the camera rides on the net, so the finger works like a joystick: its offset from the
+        // net sets the velocity (resting it on the net = stop, which is also how a touch dips)
+        const d = Math.hypot(ex, ez), dead = POI_R * 0.55, k = d > dead ? (d - dead) / d : 0;
+        vx = ex * k * 4.2; vz = ez * k * 4.2;
+      } else { vx = ex * 6.5; vz = ez * 6.5; }
       const l = Math.hypot(vx, vz); if (l > vmax) { vx *= vmax / l; vz *= vmax / l; }
       active = l > 0.03;
     }
@@ -579,16 +616,48 @@ const G = {
     if (s === 'dipping') { P.dipFrom = P.y; P.entered = false; P.under = 0; Sensors.clearGestures(); }
     if (s === 'under') { P.under = 0; }
     if (s === 'lift') { P.liftFrom = P.y; P.exited = false; }
-    if (s === 'transfer') { P.tfFrom = [P.x, P.y, P.z]; P.dumped = false; }
+    if (s === 'transfer') {
+      P.tfFrom = [P.x, P.y, P.z]; P.dumped = false; P.tfTo = null;
+      if (this.view === 'ar') {
+        // close-up: a short tip toward the bowl corner (the full flight would leave the frame)
+        const b = this.bowlWorld(0.13);
+        let dx = b[0] - P.x, dy = b[1] - P.y, dz = b[2] - P.z; const l = Math.hypot(dx, dy, dz), mx = 0.15;
+        if (l > mx) { dx *= mx / l; dy *= mx / l; dz *= mx / l; }
+        P.tfTo = [P.x + dx, P.y + dy, P.z + dz];
+      }
+    }
     if (s === 'return') { P.retFrom = [P.x, P.y, P.z, P.roll, P.pitch]; if (prev === 'lift') { P.homeX = P.x; P.homeZ = P.z; } }
     if (s === 'hover') { P.steady = 0; P.armed = false; Sensors.clearGestures(); }
+    if (s === 'aim' || s === 'zoomIn' || s === 'zoomOut') { P.vx = 0; P.vz = 0; P.speed = 0; P.touchHold = 0; Sensors.clearGestures(); }
+    if (s === 'zoomIn') P.from = [P.x, P.y, P.z];
+    if (s === 'zoomOut') { P.from = [P.x, P.y, P.z, P.roll, P.pitch]; P.cu0 = this.cu; }
   },
   updatePoi(P, dt) {
     P.t += dt;
-    // handle points back toward the player's hand
-    P.yaw = Math.atan2(HAND[0] - P.x, HAND[2] - P.z);
+    // handle points back toward the player's hand (overview) or off the bottom-right corner (close-up)
+    const yh = Math.atan2(HAND[0] - P.x, HAND[2] - P.z);
+    P.yaw = this.cu > 0 ? yh + wrapAng(AR.yaw - yh) * this.cu : yh;
     const playing = this.state === 'play';
     switch (P.state) {
+      case 'aim': {   // AR overview: the poi waits in the player's hand (off-screen) for a tap
+        P.x = HAND[0]; P.y = 0.32; P.z = HAND[2]; P.pitch = -0.6; P.roll = 0;
+        P.sag = damp(P.sag, P.wet * 0.06, 5, dt);
+        Sensors.takeGesture('lift'); Sensors.takeGesture('press');
+        break;
+      }
+      case 'zoomIn': {   // position is placed in screen space after the camera update (placeFlyingPoi)
+        const k = clamp(P.t / AR.zin, 0, 1);
+        P.pitch = lerp(-0.35, 0, easeOut(k)); P.roll = 0;
+        Sensors.takeGesture('lift'); Sensors.takeGesture('press');
+        if (k >= 1) { P.x = P.aim[0]; P.z = P.aim[1]; P.y = HOVER_Y; P.homeX = P.x; P.homeZ = P.z; this.poiState(P, 'hover'); }
+        break;
+      }
+      case 'zoomOut': {
+        const k = clamp(P.t / AR.zout, 0, 1), f = P.from;
+        P.roll = lerp(f[3], 0, k); P.pitch = lerp(f[4], -0.35, k);
+        if (k >= 1) { P.x = HAND[0]; P.y = 0.32; P.z = HAND[2]; this.poiState(P, 'aim'); }
+        break;
+      }
       case 'enter': {
         const k = easeOut(clamp(P.t / 0.75, 0, 1));
         P.x = lerp(HAND[0], P.homeX, k); P.z = lerp(HAND[2], P.homeZ, k); P.y = lerp(0.32, HOVER_Y, k);
@@ -670,12 +739,13 @@ const G = {
         break;
       }
       case 'transfer': {
-        const tgt = this.bowlWorld(0.30);
+        const tgt = P.tfTo || this.bowlWorld(0.30);
         const k = easeInOut(clamp(P.t / 0.55, 0, 1));
         P.x = lerp(P.tfFrom[0], tgt[0], k); P.y = lerp(P.tfFrom[1], tgt[1], k); P.z = lerp(P.tfFrom[2], tgt[2], k);
         P.roll = damp(P.roll, 0.95 * sstep(0.35, 0.8, P.t / 0.55), 10, dt);
         if (!P.dumped && P.t > 0.44) { P.dumped = true; this.dumpFish(P); }
-        if (P.t >= 0.72) this.poiState(P, 'return');
+        // AR: a catch sends the camera back up to the whole pool to pick the next spot
+        if (P.t >= 0.72) this.poiState(P, this.view === 'ar' ? 'zoomOut' : 'return');
         break;
       }
       case 'return': {
@@ -690,12 +760,12 @@ const G = {
         P.y = damp(P.y, Math.max(P.y, HOVER_Y + 0.03), 2.5, dt);
         P.pitch = damp(P.pitch, 0.15, 3, dt); P.roll = damp(P.roll, 0.2, 3, dt);
         P.speed = 0; P.vx = 0; P.vz = 0;
-        if (P.t > 1.35) { P.state = 'leave'; P.t = 0; P.leaveFrom = [P.x, P.y, P.z]; }
+        if (P.t > 1.35) { P.state = 'leave'; P.t = 0; P.leaveFrom = [P.x, P.y, P.z]; P.cu0 = this.cu; }
         break;
       }
       case 'leave': {
         const k = clamp(P.t / 0.5, 0, 1), e = k * k;
-        P.x = lerp(P.leaveFrom[0], HAND[0] + 0.1, e); P.y = lerp(P.leaveFrom[1], 0.45, e); P.z = lerp(P.leaveFrom[2], HAND[2] + 0.4, e);
+        if (this.view !== 'ar') { P.x = lerp(P.leaveFrom[0], HAND[0] + 0.1, e); P.y = lerp(P.leaveFrom[1], 0.45, e); P.z = lerp(P.leaveFrom[2], HAND[2] + 0.4, e); }
         if (k >= 1) this.nextPoi();
         break;
       }
@@ -823,22 +893,61 @@ const G = {
     const zt = P && (P.state === 'lift' || P.state === 'show') ? 1 : 0;
     this.zoom = damp(this.zoom, zt, zt ? 6 : 2.6, dt);
     const aspect = this.W / this.H;
-    if (this.fitAspect !== aspect) { this.fitAspect = aspect; this.baseFov = fitFov(aspect); }
-    const fov = this.baseFov * (1 - 0.10 * this.zoom);
+    if (this.fitAspect !== aspect) { this.fitAspect = aspect; this.baseFov = fitFov(aspect); this.closeFov = 2 * Math.atan(AR.w / 2 / AR.D / aspect); }
+    // ---- AR close-up amount (cu) and the point it keeps pinned to the anchor (camX) ----
+    let cuT = 0, cuSet = null;
+    if (this.view === 'ar' && P && (this.state === 'play' || this.state === 'over')) {
+      switch (P.state) {
+        case 'zoomIn': cuSet = easeInOut(clamp(P.t / AR.zin, 0, 1)); this.camX = [P.aim[0], P.aim[1]]; break;
+        case 'zoomOut': cuSet = P.cu0 * (1 - easeInOut(clamp(P.t / AR.zout, 0, 1))); break;
+        case 'leave': cuSet = P.cu0 * (1 - easeInOut(clamp(P.t / 0.5, 0, 1))); break;
+        case 'aim': case 'enter': break;
+        case 'show': case 'transfer': cuT = 1; break;            // frame frozen: the net swings off toward the bowl
+        default: cuT = 1; this.camX = [P.x, P.z];                // hover/dip/under/lift/return/broken: ride on the net
+      }
+    }
+    this.cu = cuSet !== null ? cuSet : damp(this.cu, cuT, 6, dt);
+    if (this.cu < 1e-4) this.cu = 0;
+    // ---- overview rig (with tilt parallax + the classic scoop push-in) ----
+    const zO = this.zoom * (1 - this.cu);
+    let fov = this.baseFov * (1 - 0.10 * zO);
     let pos = [CAM_POS[0] + this.par[0] * 0.11, CAM_POS[1], CAM_POS[2] + this.par[1] * 0.08];
     let tgt = CAM_TGT.slice();
-    if (P && this.zoom > 0.001) {
-      const fp = [P.x, Math.max(P.y, 0), P.z], z = this.zoom;
+    if (P && zO > 0.001) {
+      const fp = [P.x, Math.max(P.y, 0), P.z], z = zO;
       const off = [pos[0] - tgt[0], pos[1] - tgt[1], pos[2] - tgt[2]];
       tgt = [lerp(tgt[0], fp[0], 0.6 * z), lerp(tgt[1], fp[1], 0.6 * z), lerp(tgt[2], fp[2], 0.6 * z)];
       const k = 1 - 0.34 * z;
       pos = [tgt[0] + off[0] * k, tgt[1] + off[1] * k, tgt[2] + off[2] * k];
+    }
+    if (this.cu > 0) {
+      const r = blendRig(pos, tgt, fov, [this.camX[0], HOVER_Y, this.camX[1]], this.cu, aspect, AR.D * (1 - 0.10 * this.zoom), this.closeFov);
+      pos = r.pos; tgt = r.tgt; fov = r.fov;
     }
     this.camPos = pos; this.fov = fov;
     const view = M4.lookAt(pos, tgt, [0, 1, 0]);
     const proj = M4.persp(fov, aspect, 0.03, 9);
     this.vp = M4.mul(proj, view); this.ivp = M4.inv(this.vp);
     this.focal = this.H / (2 * Math.tan(fov / 2));
+  },
+  /* AR swoops: the net slides in from / out to just past the bottom-right screen corner (the
+     player's hand) along a straight screen-space path, whatever the camera is doing meanwhile */
+  placeFlyingPoi(P) {
+    const st = P.state;
+    if (st !== 'zoomIn' && st !== 'zoomOut' && st !== 'leave') return;
+    const cx = this.W * 1.25, cy = this.H * 1.12;
+    let sx, sy, h;
+    if (st === 'zoomIn') {
+      const ep = easeOut(clamp((P.t / AR.zin - 0.2) / 0.8, 0, 1)), s = this.project(P.aim[0], HOVER_Y, P.aim[1]);
+      sx = lerp(cx, s[0], ep); sy = lerp(cy, s[1], ep); h = HOVER_Y + (1 - ep) * 0.07;
+    } else {
+      const f = st === 'zoomOut' ? P.from : P.leaveFrom, k = clamp(P.t / (st === 'zoomOut' ? AR.zout : 0.5), 0, 1), ep = k * k;
+      const s = this.project(f[0], f[1], f[2]);
+      sx = lerp(s[0], cx, ep); sy = lerp(s[1], cy, ep); h = f[1] + ep * 0.05;
+    }
+    const p = this.rayPlane(sx, sy, h);
+    if (p) { P.x = p[0]; P.z = p[2]; }
+    P.y = h;
   },
   project(x, y, z) {
     const c = M4.xf(this.vp, x, y, z);
@@ -858,7 +967,9 @@ const G = {
   },
   updatePointerWorld() {
     if (Pointer.sx < 0) { Pointer.world = null; return; }
-    const h = this.poi && this.poi.state === 'under' ? this.poi.y : 0;
+    const P = this.poi;
+    // under water (and in the close-up, where the finger steers relative to the net) aim on the net's own plane
+    const h = P && (P.state === 'under' || (this.cu > 0.5 && (P.state === 'hover' || P.state === 'dipping'))) ? P.y : 0;
     Pointer.world = this.rayPlane(Pointer.sx, Pointer.sy, h);
   },
 
@@ -905,6 +1016,32 @@ function fitFov(aspect) {
     if (mx > 0.985) lo = f; else hi = f;
   }
   return Math.max(hi, 0.62);
+}
+
+/* Blend the overview rig toward the AR close-up rig. e=0 reproduces the overview exactly, e=1 is the
+   close-up. In between, the view width shrinks exponentially (a steady-feeling zoom) and the tracked
+   point X glides on screen from wherever the overview shows it to the close-up anchor, so the spot
+   the player tapped never jumps around during the swoop.                                           */
+function blendRig(posO, tgtO, fovO, X, e, aspect, Dc, fovC) {
+  const vO = [posO[0] - tgtO[0], posO[1] - tgtO[1], posO[2] - tgtO[2]], DO = Math.hypot(vO[0], vO[1], vO[2]);
+  const el = AR.el;
+  let dir = [lerp(vO[0] / DO, 0, e), lerp(vO[1] / DO, Math.sin(el), e), lerp(vO[2] / DO, Math.cos(el), e)];
+  const dl = Math.hypot(dir[0], dir[1], dir[2]); dir = [dir[0] / dl, dir[1] / dl, dir[2] / dl];
+  const fov = lerp(fovO, fovC, e), tv = Math.tan(fov / 2), th = tv * aspect;
+  const wO = 2 * DO * Math.tan(fovO / 2) * aspect, wC = 2 * Dc * Math.tan(fovC / 2) * aspect;
+  const D = Math.exp(lerp(Math.log(wO), Math.log(wC), e)) / (2 * th);
+  // where the overview puts X on screen (NDC), and where it should be right now
+  const c = M4.xf(M4.mul(M4.persp(fovO, aspect, 0.03, 9), M4.lookAt(posO, tgtO, [0, 1, 0])), X[0], X[1], X[2]);
+  const nx = lerp(c[0] / c[3], AR.ax * 2 - 1, e), ny = lerp(c[1] / c[3], 1 - AR.ay * 2, e);
+  // ray through (nx, ny) for a camera at dir*D looking at the origin (same basis as M4.lookAt)
+  const f = [-dir[0], -dir[1], -dir[2]], rl = Math.hypot(f[2], f[0]), r = [-f[2] / rl, 0, f[0] / rl];
+  const u = [r[1] * f[2] - r[2] * f[1], r[2] * f[0] - r[0] * f[2], r[0] * f[1] - r[1] * f[0]];
+  const rd = [f[0] + r[0] * nx * th + u[0] * ny * tv, f[1] + r[1] * nx * th + u[1] * ny * tv, f[2] + r[2] * nx * th + u[2] * ny * tv];
+  const ty = lerp(tgtO[1], 0, e), py = dir[1] * D, t = (X[1] - ty - py) / rd[1];
+  const ox = dir[0] * D + rd[0] * t, oz = dir[2] * D + rd[2] * t;
+  // shift the whole rig so that hit point lands on X
+  const tgt = [X[0] - ox, ty, X[2] - oz];
+  return { pos: [tgt[0] + dir[0] * D, tgt[1] + dir[1] * D, tgt[2] + dir[2] * D], tgt, fov };
 }
 
 /* poi local (R units) -> world. M = T * Ry(yaw) * Rx(pitch) * Rz(roll) * S(R) */

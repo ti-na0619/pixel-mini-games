@@ -45,6 +45,7 @@ const TIPS = [
   'FAST SWEEPS UNDERWATER TEAR THE PAPER.',
   'SCOOP 2+ FISH AT ONCE FOR A COMBO BONUS.',
 ];
+const TIPS_AR = ['TAP WHERE A SCHOOL IS RESTING, THEN STAY PUT.', 'ZOOM OUT ANY TIME TO PICK A BETTER SPOT.', 'THE MINI-MAP SHOWS WHICH PART OF THE POOL YOU SEE.'];
 
 const UI = {
   cv: null, ctx: null, W: 160, H: 340, buttons: [], cache: new Map(), pressed: null,
@@ -303,6 +304,8 @@ const UI = {
     else if (id === 'touch') G.useTouchMode();
     else if (id === 'mute') { if (!Sfx.ctx) Sfx.init(); Sfx.setMuted(!Sfx.muted); if (!Sfx.muted) Sfx.click(); }
     else if (id === 'recenter') G.recenter();
+    else if (id === 'view') { G.toggleView(); if (!Sfx.ctx) Sfx.init(); Sfx.click(); }
+    else if (id === 'zoomout') G.zoomOut();
   },
 
   /* ------------------------------ drawing ------------------------------ */
@@ -361,10 +364,13 @@ const UI = {
     const by = Math.round(H * 0.60), bw = 72, bh = 19;
     this.button('start', W / 2 - bw / 2, by, bw, bh, 'START', 'T1', K.ORANGE, K.CREAM);
     if (Math.floor(t * 2) % 2 === 0) { this.text('▶', W / 2 - bw / 2 - 9, by + 6, 'T1', K.YELLOW, 'l'); }
-    const lines = ['TILT PHONE = MOVE POI', 'LIFT UP FAST = SCOOP', 'SLOW IN, SMOOTH OUT!'];
+    const lines = G.view === 'ar' ? ['TAP THE POOL = ZOOM IN', 'TILT PHONE = MOVE POI', 'LIFT UP FAST = SCOOP'] : ['TILT PHONE = MOVE POI', 'LIFT UP FAST = SCOOP', 'SLOW IN, SMOOTH OUT!'];
     let y = by + bh + 8;
     this.ditherFill(4, y - 3, W - 8, lines.length * (this.capH('D') + 4) + 4, K.INK, 12);
     for (const l of lines) for (const s of this.wrap(l, 'D', W - 12)) { this.text(s, W / 2, y, 'D', K.LGREY, 'c'); y += this.capH('D') + 4; }
+    // camera style: AR close-up (default) or the classic fixed overhead view
+    const vl = G.view === 'ar' ? 'VIEW: AR CLOSE-UP' : 'VIEW: CLASSIC', vw = Math.min(W - 16, this.tw(vl, 'D') + 12), vh = this.capH('D') + 7;
+    this.button('view', W / 2 - vw / 2, y + 5, vw, vh, vl, 'D', G.view === 'ar' ? K.BLUE : K.PLUM, K.CREAM);
     if (Env.touch && (Env.embedded || Env.policyBlocked || !Env.secure)) {
       const warn = Env.embedded ? 'PREVIEW BLOCKS THE GYRO: OPEN VIA HTTPS' : 'GYRO NEEDS AN HTTPS PAGE';
       const lines = this.wrap(warn, 'D', W - 8), ch = this.capH('D');
@@ -488,6 +494,20 @@ const UI = {
       this.rect(lx + c, rby + 2, 1, s - 4, K.DBLUE); this.rect(lx + 2, rby + c, s - 4, 1, K.DBLUE);
       this.rect(lx + c - 1 + Math.round(t.x * r), rby + c - 1 + Math.round(t.z * r), 3, 3, t.mag > 0.03 ? K.LGREEN : K.GREY);
     }
+    // ---- AR close-up: ZOOM OUT + mini-map under the bowl ----
+    if (G.view === 'ar' && P && G.cu > 0.5 && ['hover', 'dipping', 'under', 'lift', 'return'].includes(P.state)) {
+      const zy = by + 34, hov = P.state === 'hover';
+      if (hov) this.button('zoomout', bx, zy, this.tw('ZOOM OUT', 'D') + 8, ch + 6, 'ZOOM OUT', 'D', K.BLUE, K.CREAM);
+      this.drawMiniMap(bx + 1, zy + ch + 10, hov);
+    }
+    // ---- AR overview: crosshair under the mouse while picking a spot ----
+    if (P && P.state === 'aim' && Pointer.inside && Pointer.type === 'mouse' && Pointer.sx >= 0) {
+      const p = G.rayPlane(Pointer.sx, Pointer.sy, 0);
+      if (p && p[0] > POOL.x0 && p[0] < POOL.x1 && p[2] > POOL.z0 && p[2] < POOL.z1) {
+        const x = Math.round(Pointer.sx), y = Math.round(Pointer.sy), c = Math.floor(this.blink * 4) % 2 ? K.YELLOW : K.CREAM;
+        for (const [dx, dy, w, h] of [[-6, 0, 4, 1], [3, 0, 4, 1], [0, -6, 1, 4], [0, 3, 1, 4]]) { this.rect(x + dx, y + dy + 1, w, h, K.INK); this.rect(x + dx, y + dy, w, h, c); }
+      }
+    }
     // ---- floaters ----
     for (const f of G.floaters) {
       if (f.t < 0) continue;
@@ -496,21 +516,46 @@ const UI = {
       this.text(f.text, clamp(f.x, 2, W - this.tw(f.text, 'T1') - 2), y, 'T1', f.color, 'l');
     }
     // ---- strain warning ----
-    if (P && P.inWater && P.strain > 0.55 && Math.floor(this.blink * 8) % 2 === 0) this.text('SLOW DOWN!', W / 2, Math.round(H * 0.74), 'T1', K.RED, 'c');
+    if (P && P.inWater && P.strain > 0.55 && Math.floor(this.blink * 8) % 2 === 0) this.text('SLOW DOWN!', W / 2, Math.round(H * (G.cu > 0.5 ? 0.44 : 0.74)), 'T1', K.RED, 'c');
     // ---- bottom hint ----
     this.drawHint();
+  },
+  /* mini-map of the pool: the part the AR camera sees is lit, the dot is the net (tap = zoom out) */
+  drawMiniMap(x0, y0, tappable) {
+    const mw = 17, iw = mw - 2, ih = Math.round(iw * POOL.L / POOL.W), mh = ih + 2, vp = G.vp, P = G.poi;
+    this.rect(x0 - 1, y0 - 1, mw + 2, mh + 2, K.INK);
+    this.frame(x0, y0, mw, mh, K.MAUVE);
+    for (let j = 0; j < ih; j++) {
+      const z = POOL.z0 + (j + 0.5) / ih * POOL.L;
+      let a = -1, b = -1;
+      for (let i = 0; i < iw; i++) {
+        const c = M4.xf(vp, POOL.x0 + (i + 0.5) / iw * POOL.W, 0, z);
+        if (c[3] > 0 && Math.abs(c[0]) < c[3] && Math.abs(c[1]) < c[3]) { if (a < 0) a = i; b = i; }
+      }
+      this.rect(x0 + 1, y0 + 1 + j, iw, 1, K.NAVY);
+      if (a >= 0) this.rect(x0 + 1 + a, y0 + 1 + j, b - a + 1, 1, K.TARP);
+    }
+    if (P) {
+      const px = x0 + 1 + Math.floor(clamp((P.x - POOL.x0) / POOL.W, 0, 0.999) * iw), py = y0 + 1 + Math.floor(clamp((P.z - POOL.z0) / POOL.L, 0, 0.999) * ih);
+      this.rect(px - 1, py - 1, 3, 3, K.INK);
+      this.rect(px, py, 1, 1, Math.floor(this.blink * 4) % 2 ? K.YELLOW : K.WHITE);
+    }
+    if (tappable) this.buttons.push({ id: 'zoomout', x: x0, y: y0, w: mw, h: mh });
   },
   hintText() {
     const P = G.poi;
     if (G.state !== 'play' || !P) return '';
+    const tch = Env.touch || Pointer.type === 'touch';
+    if (P.state === 'aim' || P.state === 'zoomOut') return tch ? 'TAP WHERE YOU WANT TO SCOOP' : 'CLICK WHERE YOU WANT TO SCOOP';
     if (G.mode === 'motion') {
       if (P.state === 'under') return P.under < 0.6 ? 'WAIT FOR FISH ABOVE • LIFT UP TO SCOOP' : 'LIFT UP FAST TO SCOOP!';
       if (P.state === 'hover' && P.armed && P.steady > 0.3) return 'HOLD STEADY TO DIP IN...';
       if (P.state === 'hover' && !P.armed) return 'TILT TO MOVE • PRESS DOWN TO DIP';
       return 'TILT TO MOVE • LIFT UP TO SCOOP';
     }
-    const touch = Env.touch || Pointer.type === 'touch';
+    const touch = tch;
     if (P.state === 'under' || P.state === 'dipping') return touch ? 'LET GO TO SCOOP!' : 'RELEASE TO SCOOP!';
+    if (G.view === 'ar') return touch ? 'DRAG TO STEER • HOLD ON NET TO DIP' : 'POINT TO STEER • HOLD CLICK TO DIP';
     return touch ? 'DRAG TO AIM • HOLD STILL TO DIP' : 'MOVE MOUSE • HOLD CLICK TO DIP';
   },
   drawHint() {
@@ -519,7 +564,8 @@ const UI = {
     if (!lines[0]) return;
     const h = lines.length * (ch + 3) + 4, y0 = H - h - 1;
     this.ditherFill(0, y0 - 1, W, h + 2, K.INK, 10);
-    lines.forEach((l, i) => this.text(l, W / 2, y0 + 2 + i * (ch + 3), 'D', K.CREAM, 'c'));
+    const P = G.poi, call = P && (P.state === 'aim' || P.state === 'zoomOut') && Math.floor(this.blink * 2.5) % 2 === 0;   // pulse "tap the pool"
+    lines.forEach((l, i) => this.text(l, W / 2, y0 + 2 + i * (ch + 3), 'D', call ? K.YELLOW : K.CREAM, 'c'));
     if (G.mode === 'pointer') {
       const lbl = Env.touch ? 'TOUCH MODE' : 'SIM MOTION TEST', tw = this.tw(lbl, 'D');
       this.rect(2, y0 - ch - 8, tw + 6, ch + 5, K.INK); this.frame(2, y0 - ch - 8, tw + 6, ch + 5, K.AMBER);
@@ -567,7 +613,7 @@ const UI = {
     this.text('SCOOPS', px + 7, y, 'D', K.MAUVE); this.text(String(G.stats.scoops), W - px - 8, y, 'D', K.CREAM, 'r'); y += ch + 4;
     this.text('HI-SCORE', px + 7, y, 'D', K.MAUVE); this.text(String(G.best).padStart(6, '0'), W - px - 8, y, 'D', K.YELLOW, 'r');
     const bw = 92, bh = 18, byB = py + ph - bh - 8;
-    if (!this.tip) this.tip = pick(TIPS);
+    if (!this.tip) this.tip = pick(G.view === 'ar' ? TIPS.concat(TIPS_AR) : TIPS);
     const tipLines = this.wrap(this.tip, 'D', pw - 14);
     let ty = byB - 8 - (tipLines.length + 1) * (ch + 4);
     if (ty > y + ch + 4) {

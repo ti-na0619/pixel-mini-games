@@ -193,7 +193,8 @@ async function requestMotionPermission() {
   } catch (e) { return 'denied'; }
 }
 
-const Pointer = { sx: -1, sy: -1, down: false, inside: false, world: null, moved: 0, lastT: 0, type: 'mouse' };
+// lock: 'up' = ignore this finger until it lifts, 'move' = ignore a parked mouse until it moves (set by AR aim taps)
+const Pointer = { sx: -1, sy: -1, down: false, inside: false, world: null, moved: 0, lastT: 0, type: 'mouse', lock: false, lockAt: [0, 0] };
 const Keys = {
   down: {}, tx: 0, tz: 0,
   update(dt) {

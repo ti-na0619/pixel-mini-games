@@ -49,13 +49,26 @@
     Pointer.sx = x; Pointer.sy = y; Pointer.inside = true; Pointer.type = e.pointerType || 'mouse';
     const b = UI.hit(x, y);
     if (b) { UI.pressed = b.id; return; }
+    if (G.state === 'play' && G.poi && G.poi.state === 'aim') {
+      // AR overview: this tap picks the spot. The same finger must lift before it can steer the net.
+      // A mouse stays parked until it is moved again, so the net doesn't drift toward a resting cursor.
+      if ((e.button === 0 || e.pointerType !== 'mouse') && G.pickAim(x, y)) {
+        Pointer.lock = e.pointerType === 'mouse' ? 'move' : 'up'; Pointer.lockAt = [x, y];
+        if (Pointer.lock === 'up') Pointer.inside = false;
+      }
+      return;
+    }
     if (G.state === 'play' && G.mode === 'pointer' && (e.button === 0 || e.pointerType !== 'mouse')) {
       Pointer.down = true;
       try { uic.setPointerCapture(e.pointerId); } catch (er) { /* ignore */ }
     }
   });
-  uic.addEventListener('pointermove', (e) => { const [x, y] = toLocal(e); Pointer.sx = x; Pointer.sy = y; Pointer.inside = true; Pointer.type = e.pointerType || Pointer.type; });
-  const up = (e) => { Pointer.down = false; UI.pressed = null; if (e.pointerType === 'touch') Pointer.inside = false; };
+  uic.addEventListener('pointermove', (e) => {
+    const [x, y] = toLocal(e); Pointer.sx = x; Pointer.sy = y; Pointer.type = e.pointerType || Pointer.type;
+    if (Pointer.lock === 'move' && Math.hypot(x - Pointer.lockAt[0], y - Pointer.lockAt[1]) > 4) Pointer.lock = false;
+    if (Pointer.lock !== 'up') Pointer.inside = true;
+  });
+  const up = (e) => { Pointer.down = false; if (Pointer.lock === 'up') Pointer.lock = false; UI.pressed = null; if (e.pointerType === 'touch') Pointer.inside = false; };
   uic.addEventListener('pointerup', up);
   uic.addEventListener('pointercancel', up);
   uic.addEventListener('pointerleave', (e) => { if (e.pointerType === 'mouse' && !Pointer.down) Pointer.inside = false; });
@@ -66,6 +79,12 @@
     if (e.code === 'Space' || e.code.startsWith('Arrow')) e.preventDefault();
     if (e.repeat) return;
     if ((e.code === 'Enter' || e.code === 'Space') && (G.state === 'title' || (G.state === 'results' && G.stateT > 0.8))) G.startGame();
+    else if ((e.code === 'Enter' || e.code === 'Space') && G.state === 'play' && G.poi && G.poi.state === 'aim') {
+      const m = Pointer.inside && Pointer.type === 'mouse' && Pointer.sx >= 0;
+      if (G.pickAim(m ? Pointer.sx : G.W * 0.5, m ? Pointer.sy : G.H * 0.45) && m) { Pointer.lock = 'move'; Pointer.lockAt = [Pointer.sx, Pointer.sy]; }
+    }
+    if (e.code === 'KeyZ' || e.code === 'Escape') G.zoomOut();
+    if (e.code === 'KeyV' && G.state === 'title') UI.action('view');
     if (e.code === 'KeyM') UI.action('mute');
     if (e.code === 'KeyR') G.recenter();
   });
@@ -88,6 +107,7 @@
     let dt = (ts - last) / 1000; last = ts;
     if (!(dt > 0)) dt = 1 / 60;
     dt = Math.min(dt, 0.05);
+    if (window.__GF && __GF.paused) dt = 0;   // test hook: freeze the simulation, keep rendering
     fpsAcc += dt; fpsN++;
     if (fpsAcc > 0.5) { G.fps = Math.round(fpsN / fpsAcc); fpsAcc = 0; fpsN = 0; }
     if (G.state === 'loading') {
@@ -102,10 +122,10 @@
 
   /* ---- debug / test hooks ---- */
   window.__GF = {
-    G, Sensors, Pointer, Keys, UI, Sfx, POOL, SPECIES, renderer: () => R,
+    G, Sensors, Pointer, Keys, UI, Sfx, POOL, SPECIES, AR, renderer: () => R,
     stats() {
       const P = G.poi;
-      return { state: G.state, mode: G.mode, fps: G.fps, W: G.W, H: G.H, fish: G.fish.length, score: G.score, total: G.total, netsUsed: G.netsUsed,
+      return { state: G.state, mode: G.mode, view: G.view, cu: +G.cu.toFixed(3), fps: G.fps, W: G.W, H: G.H, fish: G.fish.length, score: G.score, total: G.total, netsUsed: G.netsUsed,
         poi: P ? { state: P.state, D: +P.D.toFixed(3), wet: +P.wet.toFixed(3), x: +P.x.toFixed(3), y: +P.y.toFixed(3), z: +P.z.toFixed(3), speed: +P.speed.toFixed(3), caught: P.caught.length, tear: +P.tear.toFixed(3) } : null,
         sensors: { ori: Sensors.oriCount, mot: Sensors.motCount, cal: Sensors.calibrated, pitch: +Sensors.pitch.toFixed(2), roll: +Sensors.roll.toFixed(2), vAcc: +Sensors.vAcc.toFixed(2), spikes: Sensors.spikes, tilt: Sensors.tilt() },
         assets: G.assetPath, fonts: UI.fonts };
