@@ -2,7 +2,7 @@
 
 復古像素風格的瀏覽器小遊戲。每款都是一個獨立的 HTML 檔，不用安裝，也不用任何函式庫或圖片素材：
 
-- 地形在 Web Worker 裡產生，用 WebGL2 逐像素光線步進繪製。
+- 場景資料（地形、水池帆布、水波焦散）在 Web Worker 裡產生，畫面用 WebGL2 逐像素計算光線。
 - 儀表板和 HUD 用 Canvas 2D 手繪。
 - 音效全部由 Web Audio 即時合成，預設靜音。
 
@@ -58,6 +58,62 @@ python3 build.py
 
 就會重新產生 `dist/stargrazer.html`。只需要 Python 3，不用其他套件。
 
+## 夜市撈金魚（NIGHT MARKET GOLDFISH）
+
+夏夜夜市的撈金魚攤。把手機當成紙網的握柄：傾斜手機移動紙網，快速往上抬就能撈起，趁紙還沒破多撈幾條。
+
+![夜市撈金魚](screenshots/night-market-goldfish.png)
+
+### 怎麼玩
+
+體感操控要用手機的 Safari 或 Chrome，直接打開 **HTTPS** 網址，例如開啟 GitHub Pages 後的：
+
+`https://ti-na0619.github.io/pixel-mini-games/night-market-goldfish/dist/night-market-goldfish.html`
+
+在 Claude App 或其他 App 的預覽視窗裡、或直接打開本機檔案時，手機不會提供陀螺儀資料。這時遊戲會顯示「NO GYRO DATA」和原因，也可以改用觸控模式玩。
+
+按 START 之後：
+
+1. iPhone 會詢問能不能存取「動作與方向」，請按「允許」。
+2. 倒數時拿穩手機，這時的角度會成為水平基準。之後隨時可以按 RE-CENTER 重新校準。
+3. 傾斜手機移動紙網。RE-CENTER 旁的小方塊會即時顯示傾斜方向。
+
+在電腦上會自動改用滑鼠和鍵盤模擬體感。
+
+### 操作
+
+| 動作 | 手機體感 | 觸控 | 滑鼠／鍵盤 |
+|---|---|---|---|
+| 移動紙網 | 前後左右傾斜手機 | 拖曳 | 移動滑鼠，或方向鍵／WASD |
+| 入水 | 輕輕往下一壓；或移動後保持水平約 1 秒 | 手指停住約 0.3 秒 | 按住左鍵，或按住 Space |
+| 撈起 | 快速往上抬手機 | 放開手指 | 放開左鍵或 Space |
+| 重新校準水平 | RE-CENTER | — | R |
+| 音效開關 | 右上角按鈕 | 右上角按鈕 | M，或右上角按鈕 |
+
+訣竅：慢慢入水、穩穩跟著魚、再順勢上撈。紙網在水裡移動太快會撕破；泡得越久紙越軟，撐不住大隻的金色錦鯉。每局有 3 支紙網。
+
+### 修改與建置
+
+原始碼在 `night-market-goldfish/src/`，依下列順序合併：
+
+- `head.html`：HTML 外殼和 CSS。
+- `util.js`：數學工具和 32 色調色盤。
+- `assets.js`：在 Web Worker 中產生帆布高度場和水波焦散。
+- `audio.js`：Web Audio 合成音效。
+- `input.js`：陀螺儀、低通濾波和手勢偵測。
+- `world.js`：水波、金魚群、紙網物理和遊戲流程。
+- `render.js`：WebGL2 渲染（水面折射與反射、4×4 拜耳抖動）。
+- `ui.js`：Canvas 2D 介面。
+- `main.js`：啟動和主迴圈。
+
+改完之後，在 `night-market-goldfish/` 資料夾執行：
+
+```sh
+python3 build.py
+```
+
+就會重新產生 `dist/night-market-goldfish.html`。只需要 Python 3，不用其他套件。
+
 ## 致謝
 
-這款遊戲的設計需求（prompt）並非原創，是從 Threads 上的分享取得；目前找到最早的出處是 X 使用者 [@meta_pavy](https://x.com/meta_pavy/status/2122241297482408234) 的貼文。遊戲以這份 prompt 為基礎，使用 Claude 製作。
+STARGRAZER 的設計需求（prompt）並非原創，是從 Threads 上的分享取得；目前找到最早的出處是 X 使用者 [@meta_pavy](https://x.com/meta_pavy/status/2122241297482408234) 的貼文。遊戲以這份 prompt 為基礎，使用 Claude 製作。

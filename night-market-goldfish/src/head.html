@@ -1,0 +1,37 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="theme-color" content="#0b0a12">
+<title>Night Market Goldfish Scooping</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Press+Start+2P&family=VT323&display=swap">
+<style>
+  html, body {
+    margin: 0; height: 100%; overflow: hidden; background: #0b0a12;
+    touch-action: none; overscroll-behavior: none;
+    -webkit-user-select: none; user-select: none;
+    -webkit-touch-callout: none; -webkit-tap-highlight-color: transparent;
+  }
+  #stage { position: fixed; left: 0; top: 0; }
+  #stage canvas {
+    position: absolute; left: 0; top: 0; display: block;
+    image-rendering: -moz-crisp-edges;
+    image-rendering: crisp-edges;
+    image-rendering: pixelated;
+  }
+  #ui { cursor: crosshair; }
+  #fontwarm { position: absolute; left: -999px; top: -999px; font-size: 8px; visibility: hidden; }
+  #fontwarm span:first-child { font-family: 'Press Start 2P', monospace; }
+  #fontwarm span:last-child { font-family: 'VT323', monospace; }
+</style>
+</head>
+<body>
+<div id="stage"><canvas id="gl" width="160" height="340"></canvas><canvas id="ui" width="160" height="340"></canvas></div>
+<div id="fontwarm"><span>GOLDFISH 0123</span><span>GOLDFISH 0123</span></div>
+<script>
