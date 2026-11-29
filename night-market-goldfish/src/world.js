@@ -253,7 +253,7 @@ const G = {
   ripples: null, parts: null, bubbles: null, toasts: [], floaters: [], flyers: [], bowlFish: [], bowlDrops: [],
   par: [0, 0], vp: null, ivp: null, camPos: [0, 1, 1], fov: 0.9, focal: 300, restockT: 8, permission: '',
   calibT: 0, beeps: 0, resultT: 0, calib: { phase: 'wait', t: 0 }, touchChosen: false, stats: { scoops: 0, empty: 0 }, lastHint: '', motionSwitchT: 0, newBest: false,
-  sprites: null, view: 'ar', cu: 0, camX: [0, 0.3], closeFov: 1.2,
+  sprites: null, view: 'ar', ctrl: 'slide', cu: 0, camX: [0, 0.3], closeFov: 1.2,
 
   init() {
     this.ripples = new Ripples(RIP_NX, RIP_NZ);
@@ -263,11 +263,19 @@ const G = {
     this.populate();
     try { this.best = +(localStorage.getItem('nmgs_best') || 0) || 0; } catch (e) { this.best = 0; }
     try { this.view = localStorage.getItem('nmgs_view') === 'classic' ? 'classic' : 'ar'; } catch (e) { this.view = 'ar'; }
+    try { this.ctrl = localStorage.getItem('nmgs_ctrl') === 'tilt' ? 'tilt' : 'slide'; } catch (e) { this.ctrl = 'slide'; }
+    Sensors.slideOn = this.ctrl === 'slide';
     this.updateCamera(0.016);
   },
   toggleView() {
     this.view = this.view === 'ar' ? 'classic' : 'ar';
     try { localStorage.setItem('nmgs_view', this.view); } catch (e) { /* private mode */ }
+  },
+  // motion control style: SLIDE (move the phone sideways/forward to move the poi) or TILT (lean the phone)
+  toggleCtrl() {
+    this.ctrl = this.ctrl === 'slide' ? 'tilt' : 'slide';
+    Sensors.slideOn = this.ctrl === 'slide'; Sensors.resetSlide(); Sensors.clearGestures();
+    try { localStorage.setItem('nmgs_ctrl', this.ctrl); } catch (e) { /* private mode */ }
   },
   populate() {
     const mix = [[0, 28], [1, 6], [2, 4], [3, 2]];
@@ -361,6 +369,7 @@ const G = {
     // called from the START tap (user gesture): audio + permission must be requested synchronously here
     if (this.state !== 'title' && this.state !== 'results') return;
     Sfx.init(); Sfx.setMuted(false); Sfx.click();
+    Sensors.slideOn = this.ctrl === 'slide';
     const fromResults = this.state === 'results';
     this.askMotion();
     if (fromResults) this.resetRound();
@@ -400,7 +409,7 @@ const G = {
   finishCalibration() {
     if (!Sensors.live()) { this.calib = { phase: Env.touch ? 'blocked' : 'wait', t: 0 }; if (!Env.touch) this.useTouchMode(); return; }
     this.mode = 'motion'; Sensors.calibrate(); Sfx.beep(true);
-    this.toast('LEVEL SET! GO!', K.LGREEN, 1.3);
+    this.toast(this.ctrl === 'slide' ? 'READY! GO!' : 'LEVEL SET! GO!', K.LGREEN, 1.3);
     this.startRound();
   },
   useTouchMode() {
@@ -440,7 +449,7 @@ const G = {
     return true;
   },
   recenter() {
-    if (this.mode === 'motion') { Sensors.calibrate(); this.toast('RE-CENTERED', K.LGREEN, 1.0); Sfx.beep(true); }
+    if (this.mode === 'motion') { Sensors.calibrate(); this.toast(this.ctrl === 'slide' ? 'MOTION RESET' : 'RE-CENTERED', K.LGREEN, 1.0); Sfx.beep(true); }
     else { this.toast(Env.touch ? 'TOUCH MODE: NO GYRO' : 'SIM MODE: NO GYRO', K.AMBER, 1.0); Sfx.click(); }
   },
   nextPoi() {
@@ -583,10 +592,18 @@ const G = {
 
   /* ---------------- poi control & physics ---------------- */
   control(P) {
-    const under = P.state === 'under' || P.state === 'dipping', close = this.cu > 0.5;
-    const vmax = under ? 0.24 : close ? AR.vmax : 0.42;
+    const under = P.state === 'under' || P.state === 'dipping', close = this.cu > 0.5, slide = this.mode === 'motion' && this.ctrl === 'slide';
+    // a slid net follows the hand, so above water it may go as fast as the hand does; under water the paper sets the limit
+    const vmax = under ? 0.24 : slide ? 0.9 : close ? AR.vmax : 0.42;
     let vx = 0, vz = 0, active = false;
-    if (this.mode === 'motion' && Sensors.calibrated) { const t = Sensors.tilt(); vx = t.x * vmax; vz = t.z * vmax; active = t.mag > 0.03; }
+    if (this.mode === 'motion' && Sensors.calibrated) {
+      if (slide) {
+        // hand travel -> net travel: ~2x in the AR close-up, ~3x over the whole pool, gentler under water
+        const v = Sensors.slideVel(), gain = under ? 1.3 : lerp(3.0, 2.0, this.cu);
+        vx = v.x * gain; vz = v.z * gain; active = v.mag > 0.01;
+        const l = Math.hypot(vx, vz); if (l > vmax) { vx *= vmax / l; vz *= vmax / l; }
+      } else { const t = Sensors.tilt(); vx = t.x * vmax; vz = t.z * vmax; active = t.mag > 0.03; }
+    }
     if (Keys.active()) { vx = Keys.tx * vmax; vz = Keys.tz * vmax; active = true; }
     if (this.mode === 'pointer' && Pointer.world && Pointer.inside && !Pointer.lock && !Keys.active()) {
       let ex = Pointer.world[0] - P.x, ez = Pointer.world[2] - P.z;
@@ -613,7 +630,7 @@ const G = {
   },
   poiState(P, s) {
     const prev = P.state; P.state = s; P.t = 0;
-    if (s === 'dipping') { P.dipFrom = P.y; P.entered = false; P.under = 0; Sensors.clearGestures(); }
+    if (s === 'dipping') { P.dipFrom = P.y; P.entered = false; P.under = 0; Sensors.clearGestures(); if (this.ctrl === 'slide') Sensors.resetSlide(); }
     if (s === 'under') { P.under = 0; }
     if (s === 'lift') { P.liftFrom = P.y; P.exited = false; }
     if (s === 'transfer') {
@@ -667,7 +684,7 @@ const G = {
       }
       case 'hover': {
         const c = this.control(P);
-        this.movePoi(P, c, this.mode === 'pointer' ? 10 : 6.5, dt);
+        this.movePoi(P, c, this.mode === 'pointer' ? 10 : this.ctrl === 'slide' ? 14 : 6.5, dt);
         P.y = damp(P.y, HOVER_Y + Math.sin(this.t * 2.1) * 0.004, 8, dt);
         P.pitch = damp(P.pitch, -P.vz * 0.9, 6, dt); P.roll = damp(P.roll, P.vx * 0.9, 6, dt);
         P.strain = damp(P.strain, 0, 4, dt);
@@ -675,11 +692,12 @@ const G = {
         let dip = false;
         if (this.mode === 'motion') {
           if (Sensors.takeGesture('press')) { dip = true; P.via = 'motion'; }
-          // "keep it level near the water" dips the net, but only once the player has steered this
-          // hover — otherwise holding still for calibration would drop the net in by itself
+          // TILT only: "keep it level near the water" dips the net, but only once the player has steered this
+          // hover — otherwise holding still for calibration would drop the net in by itself. With SLIDE the
+          // dip is always an explicit push down, so holding still to watch the fish never dips by surprise.
           if (P.speed > 0.07) P.armed = true;
           if (!c.active && P.speed < 0.05 && !Keys.active()) P.steady += dt; else P.steady = 0;
-          if (P.armed && P.steady > 1.0) { dip = true; P.via = 'motion'; }
+          if (this.ctrl === 'tilt' && P.armed && P.steady > 1.0) { dip = true; P.via = 'motion'; }
         }
         if (this.mode === 'pointer' && Pointer.down) {
           if (Pointer.type !== 'touch') { dip = true; P.via = 'pointer'; }
@@ -694,7 +712,9 @@ const G = {
         break;
       }
       case 'dipping': {
-        const c = this.control(P); this.movePoi(P, c, 4.5, dt);
+        // SLIDE: the push-down is a vertical move; whatever sideways wobble comes with it must not drag the net
+        const slid = this.ctrl === 'slide' && this.mode === 'motion';
+        const c = slid ? { vx: 0, vz: 0, active: false } : this.control(P); this.movePoi(P, c, slid ? 8 : 4.5, dt);
         const k = clamp(P.t / 0.34, 0, 1);
         P.y = lerp(P.dipFrom, LURK_Y, easeInOut(k));
         P.pitch = damp(P.pitch, -0.55 * Math.sin(k * Math.PI) - 0.04, 14, dt);   // front edge first: oblique slice in
@@ -704,7 +724,7 @@ const G = {
         break;
       }
       case 'under': {
-        const c = this.control(P); this.movePoi(P, c, 3.2, dt);
+        const c = this.control(P); this.movePoi(P, c, this.ctrl === 'slide' && this.mode === 'motion' ? 6 : 3.2, dt);
         P.under += dt;
         P.y = damp(P.y, lerp(LURK_Y, DEEP_Y, clamp(P.under / 3.5, 0, 1)), 1.6, dt);
         P.pitch = damp(P.pitch, -P.vz * 1.3, 5, dt); P.roll = damp(P.roll, P.vx * 1.3, 5, dt);

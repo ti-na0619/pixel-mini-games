@@ -85,6 +85,7 @@
     }
     if (e.code === 'KeyZ' || e.code === 'Escape') G.zoomOut();
     if (e.code === 'KeyV' && G.state === 'title') UI.action('view');
+    if (e.code === 'KeyC' && G.state === 'title') UI.action('ctrl');
     if (e.code === 'KeyM') UI.action('mute');
     if (e.code === 'KeyR') G.recenter();
   });
@@ -115,6 +116,7 @@
       if (assetsDone && (fontsDone || nowS() - bootT > 4) && UI.loading.shown >= 0.999 && nowS() - bootT > 0.9) { G.setState('title'); G.fade = 1; }
     }
     G.update(dt);
+    if (window.__GF && __GF.noRender) return;   // test hook: keep the main thread free so sensor events arrive at phone rates
     if (R && R.assets && G.state !== 'loading') R.render();
     UI.draw(dt);
   }
@@ -125,9 +127,10 @@
     G, Sensors, Pointer, Keys, UI, Sfx, POOL, SPECIES, AR, renderer: () => R,
     stats() {
       const P = G.poi;
-      return { state: G.state, mode: G.mode, view: G.view, cu: +G.cu.toFixed(3), fps: G.fps, W: G.W, H: G.H, fish: G.fish.length, score: G.score, total: G.total, netsUsed: G.netsUsed,
+      return { state: G.state, mode: G.mode, view: G.view, ctrl: G.ctrl, cu: +G.cu.toFixed(3), fps: G.fps, W: G.W, H: G.H, fish: G.fish.length, score: G.score, total: G.total, netsUsed: G.netsUsed,
         poi: P ? { state: P.state, D: +P.D.toFixed(3), wet: +P.wet.toFixed(3), x: +P.x.toFixed(3), y: +P.y.toFixed(3), z: +P.z.toFixed(3), speed: +P.speed.toFixed(3), caught: P.caught.length, tear: +P.tear.toFixed(3) } : null,
-        sensors: { ori: Sensors.oriCount, mot: Sensors.motCount, cal: Sensors.calibrated, pitch: +Sensors.pitch.toFixed(2), roll: +Sensors.roll.toFixed(2), vAcc: +Sensors.vAcc.toFixed(2), spikes: Sensors.spikes, tilt: Sensors.tilt() },
+        sensors: { ori: Sensors.oriCount, mot: Sensors.motCount, cal: Sensors.calibrated, pitch: +Sensors.pitch.toFixed(2), roll: +Sensors.roll.toFixed(2), vAcc: +Sensors.vAcc.toFixed(2), spikes: Sensors.spikes, tilt: Sensors.tilt(),
+          slide: { sv: Sensors.sv.map((v) => +v.toFixed(3)), src: Sensors.linSrc, gSign: Sensors.gSign } },
         assets: G.assetPath, fonts: UI.fonts };
     },
   };
